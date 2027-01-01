@@ -311,12 +311,12 @@ var STATUS_LABEL={unchecked:"未點",submitted:"已繳交",correction:"訂正",
 var CONTACT_STATUS_LABEL={unchecked:"未點",submitted:"已繳交",missing:"未繳交"};
 var REASON_LABEL={not_brought:"沒帶作業（待補交）",unfinished:"未在家完成（在校補完）",leave:"請假"};
 var LEAVE_LABEL={exempt:"免罰寫",delayed:"延後補交",normal:"照常處理"};
-var CONTACT_CAT_LABEL={leave:"請假",late:"遲到",not_arrived:"尚未到校",no_book:"已到校但沒帶聯絡簿"};
+var CONTACT_CAT_LABEL={leave:"請假",late:"遲到",not_arrived:"尚未到校",no_book:"未帶聯絡簿"};
 var PENALTY_STATUS_LABEL={pending:"待完成",awaiting:"待老師確認",done:"完成",cancelled:"已取消"};
 var HOMEWORK_MODES=["submitted","correction","not_submitted","late_submit"];
 var CONTACT_MODES=["submitted","leave","late","not_arrived","no_book"];
 var CONTACT_MODE_LABEL={submitted:"已繳交",leave:"請假",late:"遲到",
-  not_arrived:"尚未到校",no_book:"已到校但沒帶"};
+  not_arrived:"尚未到校",no_book:"未帶"};
 var PENALTY_STATUSES=["not_submitted","late_submit","leave"];
 
 // ---- 狀態 ----
@@ -642,7 +642,7 @@ function checkComplete(){
     return;
   }
   // 有未點座號：跳出清單逐一選，全部選完才標記完成
-  // 作業選未繳交／遲交／請假；聯絡簿選請假／遲到／尚未到校／已到校但沒帶
+  // 作業選未繳交／遲交／請假；聯絡簿選請假／遲到／尚未到校／未帶
   ui.checklist={date:ui.date,itemId:item.id,type:item.type,seats:unchecked.slice()};
   render();
 }
@@ -762,7 +762,7 @@ function render(){
       ["請假",function(r){return r.status==="missing"&&r.contactCategory==="leave";}],
       ["遲到",function(r){return r.status==="missing"&&r.contactCategory==="late";}],
       ["尚未到校",function(r){return r.status==="missing"&&r.contactCategory==="not_arrived";}],
-      ["已到校但沒帶",function(r){return r.status==="missing"&&r.contactCategory==="no_book";}],
+      ["未帶",function(r){return r.status==="missing"&&r.contactCategory==="no_book";}],
       ["未點",function(r){return r.status==="unchecked";}]]
     :[["已繳交",function(r){return r.status==="submitted";}],
       ["訂正",function(r){return r.status==="correction";}],
@@ -794,10 +794,10 @@ function renderChecklist(){
   var isContact=ui.checklist.type==="contact";
   $("checklistTitle").textContent="「"+item.name+"」未點座號確認";
   $("checklistHint").textContent=isContact
-    ?"逐一選請假／遲到／尚未到校／已到校但沒帶；全部選完才能標記檢查完成並產生遲到批次。取消清單不會標記完成，已選的會保留。尚未到校請通知家長確認，系統不自動傳送。"
+    ?"逐一選請假／遲到／尚未到校／未帶；全部選完才能標記檢查完成並產生遲到批次。取消清單不會標記完成，已選的會保留。尚未到校請通知家長確認，系統不自動傳送。"
     :"逐一選未繳交（罰寫圈詞 2 次）／遲交（罰寫 1 次）／請假；全部選完才能標記檢查完成。取消清單不會標記完成，已選的會保留。";
   var options=isContact
-    ?[["leave","請假"],["late","遲到"],["not_arrived","尚未到校"],["no_book","已到校但沒帶"]]
+    ?[["leave","請假"],["late","遲到"],["not_arrived","尚未到校"],["no_book","未帶"]]
     :[["not_submitted","未繳交"],["late_submit","遲交"],["leave","請假"]];
   $("checklistList").innerHTML=ui.checklist.seats.map(function(seat){
     var r=getRecord(ui.checklist.date,ui.checklist.itemId,seat);
@@ -1178,7 +1178,7 @@ function renderStats(){
       ["作業請假",s.leave],["作業未點",s.unchecked],
       ["聯絡簿已繳交",s.contact.submitted],["聯絡簿請假",s.contact.leave],
       ["聯絡簿遲到",s.contact.late],["聯絡簿尚未到校",s.contact.not_arrived],
-      ["聯絡簿已到校但沒帶",s.contact.no_book],["聯絡簿未點",s.contact.unchecked],
+      ["聯絡簿未帶",s.contact.no_book],["聯絡簿未點",s.contact.unchecked],
       ["罰寫總次數",s.penaltyTotal],["罰寫已完成次數",s.penaltyDone],["罰寫未完成次數",s.penaltyOpen]]
       .map(function(x){return "<tr><td>"+x[0]+"</td><td>"+x[1]+"</td></tr>";}).join("")
     +"</table><p class='muted'>期間 "+rg.from+" 至 "+rg.to+"，只含座號。</p>";
@@ -1298,7 +1298,7 @@ function bindEvents(){
     var rg=exportRange(),s=summarize(collectRows(rg.from,rg.to));
     downloadCSV("作業繳交彙總_"+rg.from+"_"+rg.to+".csv",[
       ["期間起","期間迄","作業已繳交","作業訂正","作業未繳交","作業遲交","作業請假","作業未點",
-       "聯絡簿已繳交","聯絡簿請假","聯絡簿遲到","聯絡簿尚未到校","聯絡簿已到校但沒帶","聯絡簿未點",
+       "聯絡簿已繳交","聯絡簿請假","聯絡簿遲到","聯絡簿尚未到校","聯絡簿未帶","聯絡簿未點",
        "罰寫總次數","罰寫已完成次數","罰寫未完成次數"],
       [rg.from,rg.to,s.submitted,s.correction,s.not_submitted,s.late_submit,s.leave,s.unchecked,
        s.contact.submitted,s.contact.leave,s.contact.late,s.contact.not_arrived,
