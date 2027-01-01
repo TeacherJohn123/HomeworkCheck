@@ -6,7 +6,7 @@
 <title>作業繳交座號點選系統</title>
 <style>
   :root{--bg:#f4f6f8;--card:#fff;--ink:#1f2937;--muted:#6b7280;--line:#d7dee6;--accent:#2563eb;
-    --unchecked:#eef1f4;--submitted:#dbeafe;--correction:#fee2e2;--correction_pending:#fef3c7;--done:#dcfce7;--missing:#1f2937}
+    --unchecked:#eef1f4;--submitted:#dcfce7;--correction:#fef3c7;--not_submitted:#1f2937;--late_submit:#ffedd5;--leave:#e0e7ff;--missing:#1f2937}
   *{box-sizing:border-box}
   body{margin:0;font-family:"Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;background:var(--bg);color:var(--ink)}
   #app{max-width:1080px;margin:0 auto;padding:12px}
@@ -35,9 +35,14 @@
   .mode[data-mode="unchecked"]{background:var(--unchecked)}
   .mode[data-mode="submitted"]{background:var(--submitted)}
   .mode[data-mode="correction"]{background:var(--correction)}
-  .mode[data-mode="correction_pending"]{background:var(--correction_pending)}
-  .mode[data-mode="done"]{background:var(--done)}
+  .mode[data-mode="not_submitted"]{background:var(--not_submitted);color:#fff}
+  .mode[data-mode="late_submit"]{background:var(--late_submit)}
   .mode[data-mode="missing"]{background:var(--missing);color:#fff}
+  .mode[data-mode="leave"]{background:var(--leave)}
+  .mode[data-mode="late"]{background:var(--late_submit)}
+  .mode[data-mode="not_arrived"]{background:var(--correction)}
+  .mode[data-mode="no_book"]{background:#e5e7eb}
+  .seat .badge{font-size:12px}
   #seatGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:8px;margin-top:10px}
   body.compact #seatGrid{grid-template-columns:repeat(5,1fr);gap:6px}
   .seat{min-height:62px;border-radius:10px;border:1px solid var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:6px 2px}
@@ -46,9 +51,18 @@
   .seat[data-status="unchecked"]{background:var(--unchecked);color:var(--muted)}
   .seat[data-status="submitted"]{background:var(--submitted)}
   .seat[data-status="correction"]{background:var(--correction)}
-  .seat[data-status="correction_pending"]{background:var(--correction_pending)}
-  .seat[data-status="done"]{background:var(--done)}
+  .seat[data-status="not_submitted"]{background:var(--not_submitted);color:#fff}
+  .seat[data-status="late_submit"]{background:var(--late_submit)}
+  .seat[data-status="leave"]{background:var(--leave)}
   .seat[data-status="missing"]{background:var(--missing);color:#fff}
+  .seat[data-status="late"]{background:var(--late_submit)}
+  .seat[data-status="not_arrived"]{background:var(--correction)}
+  .seat[data-status="no_book"]{background:#e5e7eb}
+  .modalOverlay{position:fixed;inset:0;background:rgba(17,24,39,.55);z-index:60;display:flex;align-items:flex-start;justify-content:center;padding:16px;overflow:auto}
+  .modalBox{background:#fff;border-radius:14px;max-width:720px;width:100%;padding:16px;margin-top:4vh}
+  .checkRow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;border-bottom:1px solid var(--line);padding:8px 0}
+  .checkRow .seatNo{font-weight:800;font-size:18px;min-width:56px}
+  .checkRow button.picked{outline:3px solid var(--accent);font-weight:700}
   .summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:10px}
   .sumBox{border:1px solid var(--line);border-radius:10px;padding:8px;font-size:14px}
   .sumBox b{display:block;margin-bottom:2px}
@@ -93,7 +107,7 @@
       <button id="importBtn" type="button" class="primary">帶入前一個上課日聯絡簿</button>
       <button id="addItemBtn" type="button">＋ 新增作業項目</button>
       <button id="checkDoneBtn" type="button">✓ 本項檢查完成</button>
-      <span class="muted">檢查完成後，未點座號會轉為「未繳待確認原因」。</span>
+      <span class="muted">作業檢查完成時，未點座號會跳出清單逐一選未繳交／遲交／請假。</span>
     </div>
     <div id="importPanel" class="hidden" style="margin-top:10px">
       <p id="importInfo" class="muted"></p>
@@ -121,14 +135,14 @@
       <button id="renameItemBtn" type="button">改項目名稱</button>
       <button id="deleteItemBtn" type="button" class="danger">刪除本項目</button>
     </div>
-    <p class="muted" style="margin:10px 0 0">先選要套用的狀態，再點座號：</p>
+    <p class="muted" id="modeHint" style="margin:10px 0 0">先選要套用的狀態，再點座號；再點一次同狀態可清除（點錯復原）。</p>
     <div class="modes" id="modeBar"></div>
     <div id="seatGrid"></div>
     <div class="summary" id="statusSummary"></div>
   </section>
 
   <section class="card fullOnly" id="missingCard">
-    <h2 style="margin:0 0 8px;font-size:16px" id="missingTitle">未繳原因確認</h2>
+    <h2 style="margin:0 0 8px;font-size:16px" id="missingTitle">未繳交／遲交／請假處理</h2>
     <div id="missingList"></div>
   </section>
 
@@ -158,6 +172,19 @@
     <summary>操作紀錄</summary>
     <div id="opLogList" style="margin-top:8px"></div>
   </details>
+</div>
+<div id="checklistModal" class="modalOverlay hidden" role="dialog" aria-modal="true">
+  <div class="modalBox">
+    <h2 style="margin:0 0 6px;font-size:18px" id="checklistTitle">未點座號確認</h2>
+    <p class="muted" id="checklistHint" style="margin:0 0 8px">逐一選未繳交（罰寫圈詞 2 次）／遲交（罰寫 1 次）／請假；全部選完才能標記檢查完成。取消清單不會標記完成，已選的會保留。</p>
+    <div id="checklistList"></div>
+    <div class="row" style="margin-top:12px">
+      <button id="checklistCancelBtn" type="button">取消清單，回檢查</button>
+      <span class="grow"></span>
+      <span class="muted" id="checklistProgress"></span>
+      <button id="checklistConfirmBtn" type="button" class="primary" disabled>全部已選，確認檢查完成</button>
+    </div>
+  </div>
 </div>
 <div class="toast" id="toast"></div>
 
@@ -191,11 +218,58 @@ function penaltyCountForReason(reason,leaveOption,manualCount){
   if(reason==="leave"&&leaveOption==="normal"){var n=Number(manualCount);return(n===1||n===2)?n:0;}
   return 0;
 }
+function penaltyCountForStatus(status,leaveOption,manualCount){
+  if(status==="not_submitted")return 2;
+  if(status==="late_submit")return 1;
+  if(status==="leave"&&leaveOption==="normal"){var n=Number(manualCount);return(n===1||n===2)?n:0;}
+  return 0;
+}
 function totalPenaltyCount(records){
   return records.reduce(function(sum,r){
     if(r.type==="contact")return sum;
-    return sum+penaltyCountForReason(r.reason,r.leaveOption,r.penaltyCount);
+    return sum+penaltyCountForStatus(r.status,r.leaveOption,r.penaltyCount);
   },0);
+}
+/* 舊資料相容對映表（內部使用，畫面／CSV／紀錄顯示不出現舊字樣）：
+   已繳待批改／完成／訂正待確認→已繳交；需訂正→訂正；
+   未繳待確認原因（missing 無原因）→空白未點；
+   未繳依原因：沒帶→未繳交、回家未完成→遲交、請假→請假。 */
+function mapLegacyRecord(rec,isContact){
+  var r=Object.assign({},rec||{});
+  var st=r.status||"unchecked";
+  if(isContact){
+    if(st==="done"||st==="correction_pending")r.status="submitted";
+    else if(st==="missing"&&["leave","late","not_arrived","no_book"].indexOf(r.contactCategory)<0){
+      r.status="unchecked";r.contactCategory=""; // 舊格式無類別→空白未點，檢查完成時再逐一選
+    }
+    else if(["unchecked","submitted","missing"].indexOf(st)<0)r.status="unchecked";
+    return r;
+  }
+  if(st==="done"||st==="correction_pending"){r.status="submitted";r.reason="";r.leaveOption="";}
+  else if(st==="missing"){
+    if(r.reason==="not_brought")r.status="not_submitted";
+    else if(r.reason==="unfinished")r.status="late_submit";
+    else if(r.reason==="leave"){r.status="leave";if(!r.leaveOption)r.leaveOption="exempt";}
+    else{r.status="unchecked";r.reason="";r.leaveOption="";r.contactCategory="";}
+  }
+  else if(["unchecked","submitted","correction","not_submitted","late_submit","leave"].indexOf(st)<0){
+    r.status="unchecked";
+  }
+  return r;
+}
+var LEGACY_OP_LABEL={"已繳待批改":"已繳交","訂正待確認":"已繳交","需訂正":"訂正",
+  "未繳待確認原因":"未點","尚未確認":"未點","未繳":"未繳交","已繳":"已繳交","完成":"已繳交"};
+function mapLegacyOpText(text,isPenalty){
+  var t=String(text==null?"":text);
+  if(LEGACY_OP_LABEL.hasOwnProperty(t)){
+    if(t==="完成"&&isPenalty)return t; // 罰寫狀態的「完成」保留
+    return LEGACY_OP_LABEL[t];
+  }
+  return t.replace(/未繳待確認原因/g,"未點").replace(/已繳待批改/g,"已繳交")
+    .replace(/訂正待確認/g,"已繳交").replace(/需訂正/g,"訂正")
+    .replace(/尚未確認/g,"未點").replace(/未繳(?!交)/g,"未繳交")
+    .replace(/未繳\/not_brought/g,"未繳交").replace(/未繳交\/not_brought/g,"未繳交")
+    .replace(/未繳交\/unfinished/g,"遲交").replace(/未繳交\/leave/g,"請假");
 }
 function newLateSeats(lateSeats,existingBatches,date){
   var seen={};
@@ -232,21 +306,25 @@ var CLASS_ID=(params.get("class")||"X-501").replace(/[^A-Za-z0-9_-]/g,"")||"X-50
 var DEMO=params.get("demo")==="1";
 var COMPACT=params.get("compact")==="1";
 var SEATS=[];for(var i=1;i<=29;i++)SEATS.push(i);
-var STATUS_LABEL={unchecked:"尚未確認",submitted:"已繳待批改",correction:"需訂正",correction_pending:"訂正待確認",done:"完成",missing:"未繳"};
-var CONTACT_STATUS_LABEL={unchecked:"尚未確認",submitted:"已繳",missing:"未繳"};
-var REASON_LABEL={not_brought:"沒帶作業（待補交）",unfinished:"回家未完成（在校補寫中）",leave:"請假"};
+var STATUS_LABEL={unchecked:"未點",submitted:"已繳交",correction:"訂正",
+  not_submitted:"未繳交",late_submit:"遲交",leave:"請假"};
+var CONTACT_STATUS_LABEL={unchecked:"未點",submitted:"已繳交",missing:"未繳交"};
+var REASON_LABEL={not_brought:"沒帶作業（待補交）",unfinished:"未在家完成（在校補完）",leave:"請假"};
 var LEAVE_LABEL={exempt:"免罰寫",delayed:"延後補交",normal:"照常處理"};
 var CONTACT_CAT_LABEL={leave:"請假",late:"遲到",not_arrived:"尚未到校",no_book:"已到校但沒帶聯絡簿"};
 var PENALTY_STATUS_LABEL={pending:"待完成",awaiting:"待老師確認",done:"完成",cancelled:"已取消"};
-var ALLOWED={unchecked:["submitted","missing"],submitted:["correction","done","missing"],
-  correction:["correction_pending","submitted","missing"],correction_pending:["done","correction"],
-  done:["correction","submitted"],missing:["submitted"]};
+var HOMEWORK_MODES=["submitted","correction","not_submitted","late_submit"];
+var CONTACT_MODES=["submitted","leave","late","not_arrived","no_book"];
+var CONTACT_MODE_LABEL={submitted:"已繳交",leave:"請假",late:"遲到",
+  not_arrived:"尚未到校",no_book:"已到校但沒帶"};
+var PENALTY_STATUSES=["not_submitted","late_submit","leave"];
 
 // ---- 狀態 ----
 var CLIENT_ID="c"+Math.random().toString(36).slice(2,10);
-function emptyState(){return{version:1,meta:{clientId:CLIENT_ID,savedAt:""},days:{},penalties:{},lateBatches:{},opLog:{}};}
+function emptyState(){return{version:2,meta:{clientId:CLIENT_ID,savedAt:""},days:{},penalties:{},lateBatches:{},opLog:{}};}
 var state=emptyState();
-var ui={date:localDateString(),itemId:"contact",mode:"submitted",importSourceDate:""};
+var ui={date:localDateString(),itemId:"contact",mode:"submitted",importSourceDate:"",
+  checklist:null}; // {date,itemId,seats:[...]} 檢查完成未點清單開啟中
 var undoStack=[];
 var dbRef=null,saveTimer=null,lastSavedJSON="";
 
@@ -325,19 +403,37 @@ function saveNow(){
   dbRef.set(state).then(function(){setSync("已同步 "+new Date().toLocaleTimeString("zh-TW",{hour12:false}));})
     .catch(function(err){setSync("儲存失敗："+(err&&err.message?err.message:err));toast("雲端儲存失敗，請檢查網路或 Firebase Rules");});
 }
+var lastMigrationChanged=false;
 function normalizeState(val){
   var s=emptyState();
+  lastMigrationChanged=false;
   if(!val)return s;
-  s.version=val.version||1; s.meta=val.meta||s.meta;
+  s.version=2; s.meta=val.meta||s.meta;
   s.days=val.days||{}; s.penalties=val.penalties||{};
   s.lateBatches=val.lateBatches||{}; s.opLog=val.opLog||{};
+  if(val.version!==2)lastMigrationChanged=true;
+  // 舊資料自動對映新狀態；罰寫紀錄原樣保留不遺失
+  Object.keys(s.days).forEach(function(date){
+    var day=s.days[date]; if(!day)return;
+    if(!day.items)day.items={};
+    if(!day.records)day.records={};
+    Object.keys(day.records).forEach(function(itemId){
+      var item=day.items[itemId];
+      var isContact=item?item.type==="contact":itemId==="contact";
+      Object.keys(day.records[itemId]||{}).forEach(function(seat){
+        var before=JSON.stringify(day.records[itemId][seat]);
+        day.records[itemId][seat]=mapLegacyRecord(day.records[itemId][seat],isContact);
+        if(JSON.stringify(day.records[itemId][seat])!==before)lastMigrationChanged=true;
+      });
+    });
+  });
   return s;
 }
 function initData(){
   if(DEMO){
     try{
       var raw=localStorage.getItem("homeworkDemo_"+CLASS_ID);
-      if(raw)state=normalizeState(JSON.parse(raw));
+      if(raw){state=normalizeState(JSON.parse(raw));if(lastMigrationChanged)saveSoon();}
     }catch(e){}
     setSync("示範模式（本機）");
     render(); return;
@@ -355,6 +451,7 @@ function initData(){
     if(JSON.stringify(incoming)===lastSavedJSON)return;
     state=incoming;
     setSync("已同步（收到其他裝置更新）");
+    if(lastMigrationChanged)saveSoon(); // 對映後以新格式存回雲端
     render();
   },function(err){setSync("讀取失敗："+(err&&err.message?err.message:err));});
   window.addEventListener("offline",function(){setSync("離線中，變更將於連線後儲存");});
@@ -362,86 +459,219 @@ function initData(){
 }
 
 // ---- 罰寫同步 ----
+// 規則：點未繳交立即罰寫 2 次、遲交 1 次，每項各算，同一日期+項目+座號只一筆。
+// 未繳交↔遲交互改同步調整次數；罰寫已完成／手動取消者不復活、不改已完成紀錄。
+// 改成訂正或已繳交（補交／補完）罰寫保留；直接從未繳交／遲交／請假再點同狀態
+// 清除（誤點復原）時，未完成的罰寫同步取消，避免誤罰。
 function penaltyId(date,itemId,seat){return "pen_"+date+"_"+itemId+"_"+seat;}
-function syncPenalty(date,item,seat,record){
+function syncPenaltyTransition(date,item,seat,beforeStatus,record,action){
+  if(item.type==="contact")return;
   var id=penaltyId(date,item.id,seat);
-  var count=item.type==="contact"?0:penaltyCountForReason(record.reason,record.leaveOption,record.penaltyCount);
   var existing=state.penalties[id];
-  if(count===0){
-    if(existing&&existing.status!=="cancelled"){
-      existing.status="cancelled";existing.updatedAt=nowISO();
+  var desired=penaltyCountForStatus(record.status,record.leaveOption,record.penaltyCount);
+  if(action==="retain")return; // 補交／補完／訂正：罰寫原樣保留
+  if(action==="clear"){
+    // 只取消「直接從罰寫狀態清除」的未完成罰寫；已完成者保留
+    if(existing&&PENALTY_STATUSES.indexOf(beforeStatus)>=0
+       &&(existing.status==="pending"||existing.status==="awaiting")){
+      existing.status="cancelled";existing.cancelReason="misclick";existing.updatedAt=nowISO();
+    }
+    return;
+  }
+  // action==="apply"：進入未繳交／遲交／請假，或請假選項變更
+  if(desired===0){
+    // 請假改免罰寫／延後補交：取消尚未完成的罰寫（已完成保留）
+    if(existing&&(existing.status==="pending"||existing.status==="awaiting")
+       &&record.status==="leave"){
+      existing.status="cancelled";existing.cancelReason="leave_option";existing.updatedAt=nowISO();
     }
     return;
   }
   if(!existing){
     state.penalties[id]={id:id,date:date,itemId:item.id,itemName:item.name,seat:seat,
-      reason:record.reason,leaveOption:record.leaveOption||"",count:count,status:"pending",
+      reason:record.reason,leaveOption:record.leaveOption||"",count:desired,status:"pending",
+      sourceStatus:record.status,cancelReason:"",
       createdAt:nowISO(),updatedAt:nowISO(),completedAt:""};
-  }else{
-    var changed=existing.count!==count||existing.reason!==record.reason||existing.status==="cancelled";
-    existing.itemName=item.name;existing.reason=record.reason;
-    existing.leaveOption=record.leaveOption||"";existing.count=count;existing.updatedAt=nowISO();
-    if(changed){existing.status="pending";existing.completedAt="";}
+    return;
   }
+  if(existing.status==="done")return; // 已完成：不改次數、不復活
+  if(existing.status==="cancelled"){
+    var freshApply=PENALTY_STATUSES.indexOf(beforeStatus)<0;
+    var autoCancelled=existing.cancelReason==="misclick"||existing.cancelReason==="leave_option";
+    // 未繳交↔遲交互改不復活已取消罰寫；誤點清除後重新點選、或請假選項改回照常，才重新產生
+    if(!freshApply&&!autoCancelled)return;
+    if(existing.cancelReason==="manual"&&!freshApply)return;
+    existing.status="pending";existing.completedAt="";existing.cancelReason="";
+    existing.count=desired;existing.reason=record.reason;
+    existing.leaveOption=record.leaveOption||"";existing.itemName=item.name;
+    existing.sourceStatus=record.status;existing.updatedAt=nowISO();
+    return;
+  }
+  // pending / awaiting：同步次數與原因
+  if(existing.count!==desired)existing.status="pending";
+  existing.count=desired;existing.reason=record.reason;
+  existing.leaveOption=record.leaveOption||"";existing.itemName=item.name;
+  existing.sourceStatus=record.status;existing.updatedAt=nowISO();
 }
 
 // ---- 座號狀態套用 ----
-function applyStatus(seat){
+function reasonForStatus(status){
+  if(status==="not_submitted")return "not_brought";
+  if(status==="late_submit")return "unfinished";
+  if(status==="leave")return "leave";
+  return "";
+}
+function applyHomeworkStatus(seat,target,opts){
+  opts=opts||{};
   var day=currentDay(),item=currentItem();
   var before=getRecord(ui.date,item.id,seat);
-  var target=ui.mode;
-  if(before.status===target){toast(seat+" 號已是「"+statusLabel(item,target)+"」");return;}
-  if(item.type==="contact"&&["unchecked","submitted","missing"].indexOf(target)<0){
-    toast("聯絡簿只有尚未確認／已繳／未繳");return;
-  }
-  if(target!=="unchecked"&&before.status!=="unchecked"||target!=="unchecked"){
-    var allowed=ALLOWED[before.status]||[];
-    if(target!=="unchecked"&&allowed.indexOf(target)<0){
-      toast("不能從「"+statusLabel(item,before.status)+"」直接改成「"+statusLabel(item,target)+"」，請依流程點選或先改回尚未確認");
-      return;
-    }
+  var clearing=false;
+  if(before.status===target){
+    if(!opts.toggle)return false; // 清單內重選同項不清除
+    target="unchecked";clearing=true; // 再點一次同狀態清除（點錯復原）
   }
   mutate(function(){
     if(!day.records[item.id])day.records[item.id]={};
     var rec=Object.assign({},before);
     rec.status=target;rec.updatedAt=nowISO();
-    if(target!=="missing"){rec.reason="";rec.leaveOption="";rec.contactCategory="";}
+    rec.reason=reasonForStatus(target);
+    if(target==="leave"){
+      if(!rec.leaveOption)rec.leaveOption="exempt";
+      if(opts.leaveOption)rec.leaveOption=opts.leaveOption;
+      if(opts.penaltyCount!=null)rec.penaltyCount=opts.penaltyCount;
+      if(opts.note!=null)rec.note=opts.note;
+    }else if(target!=="unchecked"){
+      rec.leaveOption="";
+    }
+    if(clearing){rec.reason="";rec.leaveOption="";rec.contactCategory="";}
+    var action=clearing?"clear"
+      :(PENALTY_STATUSES.indexOf(target)>=0?"apply":"retain");
+    if(action==="retain"&&PENALTY_STATUSES.indexOf(before.status)>=0)rec.penaltyRetained=true;
+    if(action==="apply")rec.penaltyRetained=false;
     day.records[item.id][seat]=rec;
-    // 補交後罰寫仍獨立追蹤，不自動取消；改回「尚未確認」視為點錯修正，才同步取消罰寫
-    if(target==="missing"||target==="unchecked")syncPenalty(ui.date,item,seat,rec);
-    logOp(ui.date,item,seat,statusLabel(item,before.status),statusLabel(item,target),"");
+    syncPenaltyTransition(ui.date,item,seat,before.status,rec,action);
+    var pen=state.penalties[penaltyId(ui.date,item.id,seat)];
+    var note=clearing?"再點一次清除"
+      :(pen&&pen.status!=="cancelled"&&action==="apply"?"罰寫圈詞 "+pen.count+" 次"
+        :(action==="retain"&&pen&&pen.status!=="cancelled"?"罰寫保留":""));
+    logOp(ui.date,item,seat,STATUS_LABEL[before.status]||before.status,
+      STATUS_LABEL[target]||target,note);
   });
+  return true;
 }
-function setMissingField(seat,field,value){
+function contactBadge(record){
+  if(!record||record.status==="unchecked")return "";
+  if(record.status==="submitted")return "已繳交";
+  if(record.status==="missing")return CONTACT_MODE_LABEL[record.contactCategory]||"未繳交";
+  return "";
+}
+function contactModeOf(record){
+  if(!record||record.status==="unchecked")return "unchecked";
+  if(record.status==="submitted")return "submitted";
+  return record.contactCategory||"missing";
+}
+function applyContactStatus(seat,mode,opts){
+  opts=opts||{};
+  var day=currentDay(),item=currentItem();
+  var before=getRecord(ui.date,item.id,seat);
+  var beforeMode=contactModeOf(before);
+  var clearing=false;
+  if(beforeMode===mode){
+    if(!opts.toggle)return false;
+    clearing=true; // 再點一次同模式切回空白
+  }
+  mutate(function(){
+    if(!day.records[item.id])day.records[item.id]={};
+    var rec=Object.assign({},before);
+    rec.updatedAt=nowISO();
+    if(clearing){rec.status="unchecked";rec.contactCategory="";}
+    else if(mode==="submitted"){rec.status="submitted";rec.contactCategory="";}
+    else{rec.status="missing";rec.contactCategory=mode;}
+    day.records[item.id][seat]=rec;
+    logOp(ui.date,item,seat,contactBadge(before)||"未點",
+      clearing?"未點":CONTACT_MODE_LABEL[mode],clearing?"再點一次清除":"聯絡簿確認");
+  });
+  return true;
+}
+function applyStatus(seat){
+  var item=currentItem();
+  if(item.type==="contact")applyContactStatus(seat,ui.mode,{toggle:true});
+  else applyHomeworkStatus(seat,ui.mode,{toggle:true});
+}
+function setLeaveField(seat,field,value){
   var day=currentDay(),item=currentItem();
   mutate(function(){
     if(!day.records[item.id])day.records[item.id]={};
     var rec=Object.assign({},getRecord(ui.date,item.id,seat));
-    rec.status="missing";rec[field]=value;rec.updatedAt=nowISO();
-    if(field==="reason"&&value!=="leave"){rec.leaveOption="";}
-    if(field==="reason"&&value==="leave"&&!rec.leaveOption){rec.leaveOption="exempt";}
+    var beforeStatus=rec.status;
+    rec.status="leave";rec.reason="leave";rec[field]=value;rec.updatedAt=nowISO();
+    if(field==="leaveOption"&&value==="normal"&&!rec.penaltyCount)rec.penaltyCount="";
     day.records[item.id][seat]=rec;
-    syncPenalty(ui.date,item,seat,rec);
-    logOp(ui.date,item,seat,"未繳","未繳／"+value,"原因確認");
+    syncPenaltyTransition(ui.date,item,seat,beforeStatus,rec,"apply");
+    logOp(ui.date,item,seat,"請假","請假／"+(field==="leaveOption"?(LEAVE_LABEL[value]||value):"罰寫 "+value+" 次"),"請假處理");
   });
+}
+function clearLeave(seat){
+  var day=currentDay(),item=currentItem();
+  var before=getRecord(ui.date,item.id,seat);
+  mutate(function(){
+    if(!day.records[item.id])day.records[item.id]={};
+    var rec=Object.assign({},before);
+    rec.status="unchecked";rec.reason="";rec.leaveOption="";rec.updatedAt=nowISO();
+    day.records[item.id][seat]=rec;
+    syncPenaltyTransition(ui.date,item,seat,before.status,rec,"clear");
+    logOp(ui.date,item,seat,"請假","未點","清除請假");
+  });
+}
+function markCheckCompleted(day,item,note){
+  item.checkCompletedAt=nowISO();
+  logOp(ui.date,item,"","","檢查完成",note||"");
+  if(item.type==="contact")return createLateBatch(day,item);
+  return null;
 }
 function checkComplete(){
   var day=currentDay(),item=currentItem();
-  var changed=0;
-  mutate(function(){
-    if(!day.records[item.id])day.records[item.id]={};
-    SEATS.forEach(function(seat){
-      var rec=getRecord(ui.date,item.id,seat);
-      if(rec.status==="unchecked"){
-        day.records[item.id][seat]={status:"missing",reason:"",leaveOption:"",contactCategory:"",note:"",updatedAt:nowISO()};
-        changed++;
-      }
-    });
-    item.checkCompletedAt=nowISO();
-    logOp(ui.date,item,"","","檢查完成","未點轉未繳 "+changed+" 位");
-    if(item.type==="contact")createLateBatch(day,item);
+  var unchecked=SEATS.filter(function(seat){
+    return getRecord(ui.date,item.id,seat).status==="unchecked";
   });
-  toast("「"+item.name+"」檢查完成，未點轉未繳 "+changed+" 位");
+  if(unchecked.length===0){
+    var batch=null;
+    mutate(function(){batch=markCheckCompleted(day,item,"無未點座號");});
+    toast("「"+item.name+"」檢查完成"
+      +(batch?"，已產生遲到批次："+batch.lateSeats.join("、")+" 號":""));
+    return;
+  }
+  // 有未點座號：跳出清單逐一選，全部選完才標記完成
+  // 作業選未繳交／遲交／請假；聯絡簿選請假／遲到／尚未到校／已到校但沒帶
+  ui.checklist={date:ui.date,itemId:item.id,type:item.type,seats:unchecked.slice()};
+  render();
+}
+function checklistSelect(seat,target){
+  if(!ui.checklist)return;
+  if(ui.checklist.type==="contact")applyContactStatus(seat,target,{toggle:false});
+  else applyHomeworkStatus(seat,target,{toggle:false});
+}
+function checklistRemaining(){
+  if(!ui.checklist)return[];
+  return ui.checklist.seats.filter(function(seat){
+    return getRecord(ui.checklist.date,ui.checklist.itemId,seat).status==="unchecked";
+  });
+}
+function cancelChecklist(){
+  ui.checklist=null; // 不標記檢查完成，已選的保留
+  render();
+  toast("已取消清單，未標記檢查完成；已選的保留");
+}
+function confirmChecklistComplete(){
+  if(!ui.checklist)return;
+  if(checklistRemaining().length>0){toast("還有未選座號，全部選完才能標記檢查完成");return;}
+  var day=currentDay(),item=currentItem();
+  var total=ui.checklist.seats.length;
+  ui.checklist=null;
+  var batch=null;
+  mutate(function(){batch=markCheckCompleted(day,item,"未點清單逐一確認 "+total+" 位");});
+  toast("「"+item.name+"」檢查完成"
+    +(batch?"，已產生遲到批次："+batch.lateSeats.join("、")+" 號":""));
 }
 function createLateBatch(day,item){
   var lateSeats=SEATS.filter(function(seat){
@@ -464,10 +694,25 @@ function render(){
   if($("dateInput").value!==ui.date)$("dateInput").value=ui.date;
   // 項目分頁
   $("itemTabs").innerHTML=dayItems(day).map(function(it){
-    var miss=SEATS.filter(function(s){return getRecord(ui.date,it.id,s).status==="missing";}).length;
-    var un=SEATS.filter(function(s){return getRecord(ui.date,it.id,s).status==="unchecked";}).length;
+    function cnt(fn){return SEATS.filter(function(s){return fn(getRecord(ui.date,it.id,s));}).length;}
+    var badges="";
+    if(it.type==="contact"){
+      var late=cnt(function(r){return r.status==="missing"&&r.contactCategory==="late";});
+      var unC=cnt(function(r){return r.status==="unchecked";});
+      if(late)badges+=' <span class="badge">遲到'+late+"</span>";
+      if(unC)badges+=' <span class="badge">未點'+unC+"</span>";
+    }else{
+      var ns=cnt(function(r){return r.status==="not_submitted";});
+      var ls=cnt(function(r){return r.status==="late_submit";});
+      var lv=cnt(function(r){return r.status==="leave";});
+      var un=cnt(function(r){return r.status==="unchecked";});
+      if(ns)badges+=' <span class="badge">未繳交'+ns+"</span>";
+      if(ls)badges+=' <span class="badge">遲交'+ls+"</span>";
+      if(lv)badges+=' <span class="badge">請假'+lv+"</span>";
+      if(un)badges+=' <span class="badge">未點'+un+"</span>";
+    }
     return '<button type="button" class="tab'+(it.id===item.id?" active":"")+'" data-item="'+esc(it.id)+'">'
-      +esc(it.name)+(miss?' <span class="badge">未繳'+miss+"</span>":"")+(un?' <span class="badge">未確認'+un+"</span>":"")+"</button>";
+      +esc(it.name)+badges+"</button>";
   }).join("");
   Array.prototype.forEach.call($("itemTabs").querySelectorAll("[data-item]"),function(btn){
     btn.addEventListener("click",function(){ui.itemId=btn.getAttribute("data-item");render();});
@@ -477,99 +722,213 @@ function render(){
     +(item.checkCompletedAt?"・已於 "+new Date(item.checkCompletedAt).toLocaleString("zh-TW",{hour12:false})+" 檢查完成":"・尚未檢查完成");
   $("renameItemBtn").disabled=item.type==="contact";
   $("deleteItemBtn").disabled=item.type==="contact";
-  // 模式列
-  var modes=item.type==="contact"?["submitted","missing","unchecked"]
-    :["submitted","correction","correction_pending","done","missing","unchecked"];
+  // 模式列：作業四狀態；聯絡簿五狀態
+  var modes=item.type==="contact"?CONTACT_MODES:HOMEWORK_MODES;
   if(modes.indexOf(ui.mode)<0)ui.mode="submitted";
+  $("modeHint").textContent=item.type==="contact"
+    ?"先選確認狀態，再點座號；再點一次同狀態可清除（點錯復原）。尚未到校請通知家長確認，系統不自動傳送。"
+    :"先選要套用的狀態，再點座號；再點一次同狀態可清除（點錯復原）。未繳交罰寫圈詞 2 次、遲交 1 次，補交後罰寫保留。";
   $("modeBar").innerHTML=modes.map(function(m){
-    return '<button type="button" class="mode'+(ui.mode===m?" active":"")+'" data-mode="'+m+'">'+statusLabel(item,m)+"</button>";
+    var label=item.type==="contact"?CONTACT_MODE_LABEL[m]:STATUS_LABEL[m];
+    return '<button type="button" class="mode'+(ui.mode===m?" active":"")+'" data-mode="'+m+'">'+label+"</button>";
   }).join("");
   Array.prototype.forEach.call($("modeBar").querySelectorAll("[data-mode]"),function(btn){
     btn.addEventListener("click",function(){ui.mode=btn.getAttribute("data-mode");render();});
   });
-  // 座號格
+  // 座號格：未點只顯示座號；聯絡簿座號後方直接顯示確認狀態徽章
   $("seatGrid").innerHTML=SEATS.map(function(seat){
     var r=getRecord(ui.date,item.id,seat);
-    var extra="";
-    if(r.status==="missing"){
-      if(item.type==="contact")extra=r.contactCategory?CONTACT_CAT_LABEL[r.contactCategory]:"待確認";
-      else extra=r.reason?REASON_LABEL[r.reason]:"待確認原因";
+    if(item.type==="contact"){
+      var badge=contactBadge(r);
+      var dataStatus=r.status==="missing"?(r.contactCategory||"missing"):r.status;
+      return '<button type="button" class="seat" data-seat="'+seat+'" data-status="'+dataStatus+'">'
+        +'<span class="num">'+seat+"</span>"
+        +(badge?'<span class="badge">'+esc(badge)+"</span>":"")+"</button>";
     }
+    var extra="";
+    if(r.status==="leave")extra=LEAVE_LABEL[r.leaveOption]||"";
     return '<button type="button" class="seat" data-seat="'+seat+'" data-status="'+r.status+'">'
-      +'<span class="num">'+seat+'</span><span class="st">'+esc(statusLabel(item,r.status))+(extra?"<br>"+esc(extra):"")+"</span></button>";
+      +'<span class="num">'+seat+"</span>"
+      +(r.status==="unchecked"?"":'<span class="st">'+esc(STATUS_LABEL[r.status]||r.status)
+        +(extra?"<br>"+esc(extra):"")+"</span>")
+      +"</button>";
   }).join("");
   Array.prototype.forEach.call($("seatGrid").querySelectorAll("[data-seat]"),function(btn){
     btn.addEventListener("click",function(){applyStatus(Number(btn.getAttribute("data-seat")));});
   });
-  // 狀態彙總
-  var order=item.type==="contact"?["submitted","missing","unchecked"]
-    :["submitted","correction","correction_pending","done","missing","unchecked"];
-  $("statusSummary").innerHTML=order.map(function(st){
-    var seats=SEATS.filter(function(s){return getRecord(ui.date,item.id,s).status===st;});
-    return '<div class="sumBox"><b>'+statusLabel(item,st)+" "+seats.length+" 位</b>"
+  // 狀態彙總：人數與座號名單
+  var groups=item.type==="contact"
+    ?[["已繳交",function(r){return r.status==="submitted";}],
+      ["請假",function(r){return r.status==="missing"&&r.contactCategory==="leave";}],
+      ["遲到",function(r){return r.status==="missing"&&r.contactCategory==="late";}],
+      ["尚未到校",function(r){return r.status==="missing"&&r.contactCategory==="not_arrived";}],
+      ["已到校但沒帶",function(r){return r.status==="missing"&&r.contactCategory==="no_book";}],
+      ["未點",function(r){return r.status==="unchecked";}]]
+    :[["已繳交",function(r){return r.status==="submitted";}],
+      ["訂正",function(r){return r.status==="correction";}],
+      ["未繳交",function(r){return r.status==="not_submitted";}],
+      ["遲交",function(r){return r.status==="late_submit";}],
+      ["請假",function(r){return r.status==="leave";}],
+      ["未點",function(r){return r.status==="unchecked";}]];
+  $("statusSummary").innerHTML=groups.map(function(g){
+    var seats=SEATS.filter(function(s){return g[1](getRecord(ui.date,item.id,s));});
+    return '<div class="sumBox"><b>'+g[0]+" "+seats.length+" 位</b>"
       +(seats.length?seats.join("、")+" 號":"—")+"</div>";
   }).join("");
-  var unfinished=SEATS.filter(function(s){
-    var st=getRecord(ui.date,item.id,s).status;
-    return st!=="done"&&!(item.type==="contact"&&st==="submitted");
+  var pendingCount=SEATS.filter(function(s){
+    return getRecord(ui.date,item.id,s).status!=="submitted";
   }).length;
-  $("unfinishedInfo").textContent=item.name+"未完成 "+unfinished+" 位";
+  $("unfinishedInfo").textContent=item.name+"待處理 "+pendingCount+" 位";
   renderMissing(day,item);
+  renderChecklist();
   renderPending();
   renderLateBatches();
   renderOpLog();
   $("undoBtn").disabled=undoStack.length===0;
 }
-function renderMissing(day,item){
-  var missing=SEATS.filter(function(s){return getRecord(ui.date,item.id,s).status==="missing";});
-  $("missingTitle").textContent=item.type==="contact"?"聯絡簿未繳確認（只記錄、不罰寫）":"「"+item.name+"」未繳原因確認";
-  if(missing.length===0){$("missingList").innerHTML='<p class="muted">目前沒有未繳座號。</p>';return;}
-  var html="<table><tr><th>座號</th><th>確認</th><th>備註</th></tr>";
-  missing.forEach(function(seat){
-    var r=getRecord(ui.date,item.id,seat);
-    html+="<tr><td><b>"+seat+" 號</b></td><td>";
-    if(item.type==="contact"){
-      html+='<select data-cat="'+seat+'"><option value="">尚未確認</option>'
-        +Object.keys(CONTACT_CAT_LABEL).map(function(k){
-          return '<option value="'+k+'"'+(r.contactCategory===k?" selected":"")+">"+CONTACT_CAT_LABEL[k]+"</option>";
+function renderChecklist(){
+  var modal=$("checklistModal");
+  if(!ui.checklist){modal.classList.add("hidden");return;}
+  var day=ensureDay(ui.checklist.date);
+  var item=day.items[ui.checklist.itemId]||currentItem();
+  var isContact=ui.checklist.type==="contact";
+  $("checklistTitle").textContent="「"+item.name+"」未點座號確認";
+  $("checklistHint").textContent=isContact
+    ?"逐一選請假／遲到／尚未到校／已到校但沒帶；全部選完才能標記檢查完成並產生遲到批次。取消清單不會標記完成，已選的會保留。尚未到校請通知家長確認，系統不自動傳送。"
+    :"逐一選未繳交（罰寫圈詞 2 次）／遲交（罰寫 1 次）／請假；全部選完才能標記檢查完成。取消清單不會標記完成，已選的會保留。";
+  var options=isContact
+    ?[["leave","請假"],["late","遲到"],["not_arrived","尚未到校"],["no_book","已到校但沒帶"]]
+    :[["not_submitted","未繳交"],["late_submit","遲交"],["leave","請假"]];
+  $("checklistList").innerHTML=ui.checklist.seats.map(function(seat){
+    var r=getRecord(ui.checklist.date,ui.checklist.itemId,seat);
+    var picked=isContact?contactModeOf(r):r.status;
+    var html='<div class="checkRow"><span class="seatNo">'+seat+' 號</span>';
+    options.forEach(function(o){
+      html+='<button type="button" data-check-seat="'+seat+'" data-check-value="'+o[0]+'"'
+        +(picked===o[0]?' class="picked"':"")+">"+o[1]+"</button>";
+    });
+    if(!isContact&&r.status==="leave"){
+      html+=' <select data-check-leave="'+seat+'">'
+        +Object.keys(LEAVE_LABEL).map(function(k){
+          return '<option value="'+k+'"'+(r.leaveOption===k?" selected":"")+">"+LEAVE_LABEL[k]+"</option>";
         }).join("")+"</select>";
-      if(r.contactCategory==="not_arrived")html+=' <span class="badge">請通知家長確認</span>';
-    }else{
-      html+='<select data-reason="'+seat+'"><option value="">尚未確認原因</option>'
-        +Object.keys(REASON_LABEL).map(function(k){
-          return '<option value="'+k+'"'+(r.reason===k?" selected":"")+">"+REASON_LABEL[k]+"</option>";
-        }).join("")+"</select>";
-      if(r.reason==="leave"){
-        html+=' <select data-leave="'+seat+'">'
-          +Object.keys(LEAVE_LABEL).map(function(k){
-            return '<option value="'+k+'"'+(r.leaveOption===k?" selected":"")+">"+LEAVE_LABEL[k]+"</option>";
+      if(r.leaveOption==="normal"){
+        html+=' <select data-check-pcount="'+seat+'"><option value="">罰寫次數</option>'
+          +[1,2].map(function(n){
+            return '<option value="'+n+'"'+(Number(r.penaltyCount)===n?" selected":"")+">圈詞 "+n+" 次</option>";
           }).join("")+"</select>";
-        if(r.leaveOption==="normal"){
-          html+=' <select data-pcount="'+seat+'"><option value="">罰寫次數</option>'
-            +[1,2].map(function(n){return '<option value="'+n+'"'+(Number(r.penaltyCount)===n?" selected":"")+">圈詞 "+n+" 次</option>";}).join("")
-            +"</select>";
-        }
       }
-      var pen=state.penalties[penaltyId(ui.date,item.id,seat)];
-      if(pen&&pen.status!=="cancelled")html+=' <span class="badge">罰寫圈詞 '+pen.count+" 次・"+PENALTY_STATUS_LABEL[pen.status]+"</span>";
+      html+=' <input type="text" data-check-note="'+seat+'" value="'+esc(r.note||"")
+        +'" placeholder="備註（選填）" style="width:120px">';
     }
-    html+='</td><td><input type="text" data-note="'+seat+'" value="'+esc(r.note||"")+'" placeholder="備註（選填）" style="width:130px"></td></tr>';
+    if(isContact&&r.contactCategory==="not_arrived"&&r.status==="missing"){
+      html+=' <span class="badge">請通知家長確認</span>';
+    }
+    return html+"</div>";
+  }).join("");
+  Array.prototype.forEach.call($("checklistList").querySelectorAll("[data-check-seat]"),function(btn){
+    btn.addEventListener("click",function(){
+      checklistSelect(Number(btn.getAttribute("data-check-seat")),btn.getAttribute("data-check-value"));
+    });
+  });
+  function bindCheck(attr,field){
+    Array.prototype.forEach.call($("checklistList").querySelectorAll("["+attr+"]"),function(el){
+      el.addEventListener("change",function(){
+        setLeaveField(Number(el.getAttribute(attr)),field,el.value);
+      });
+    });
+  }
+  bindCheck("data-check-leave","leaveOption");
+  bindCheck("data-check-pcount","penaltyCount");
+  Array.prototype.forEach.call($("checklistList").querySelectorAll("[data-check-note]"),function(el){
+    el.addEventListener("change",function(){
+      var seat=Number(el.getAttribute("data-check-note"));
+      mutate(function(){
+        if(!day.records[item.id])day.records[item.id]={};
+        var rec=Object.assign({},getRecord(ui.date,item.id,seat));
+        rec.note=el.value;rec.updatedAt=nowISO();
+        day.records[item.id][seat]=rec;
+      });
+    });
+  });
+  var remain=checklistRemaining().length;
+  $("checklistProgress").textContent=remain>0?"還有 "+remain+" 位未選":"全部已選";
+  $("checklistConfirmBtn").disabled=remain>0;
+  modal.classList.remove("hidden");
+}
+function renderMissing(day,item){
+  if(item.type==="contact"){
+    var missingC=SEATS.filter(function(s){return getRecord(ui.date,item.id,s).status==="missing";});
+    $("missingTitle").textContent="聯絡簿未繳交確認（只記錄、不罰寫）";
+    var htmlC="";
+    if(missingC.length===0){
+      htmlC='<p class="muted">目前沒有未繳交座號。用上方五個狀態按鈕點座號即可確認。</p>';
+    }else{
+      htmlC="<table><tr><th>座號</th><th>確認狀態</th><th>備註</th></tr>"
+        +missingC.map(function(seat){
+          var r=getRecord(ui.date,item.id,seat);
+          return "<tr><td><b>"+seat+' 號</b></td><td><span class="badge">'+esc(contactBadge(r))+"</span>"
+            +(r.contactCategory==="not_arrived"?' <span class="badge">請通知家長確認</span>':"")
+            +'</td><td><input type="text" data-note="'+seat+'" value="'+esc(r.note||"")
+            +'" placeholder="備註（選填）" style="width:130px"></td></tr>';
+        }).join("")+"</table>";
+    }
+    htmlC+='<div class="row" style="margin-top:8px"><button type="button" id="lateBatchBtn" class="primary">檢查完成，產生遲到彙整批次</button>'
+      +'<span class="muted">尚未到校者請另行通知家長，系統不自動傳送。</span></div>';
+    $("missingList").innerHTML=htmlC;
+    bindNoteInputs(day,item);
+    var lb=$("lateBatchBtn");
+    if(lb)lb.addEventListener("click",checkComplete);
+    return;
+  }
+  var targets=SEATS.filter(function(s){
+    return PENALTY_STATUSES.indexOf(getRecord(ui.date,item.id,s).status)>=0;
+  });
+  $("missingTitle").textContent="「"+item.name+"」未繳交／遲交／請假處理";
+  if(targets.length===0){
+    $("missingList").innerHTML='<p class="muted">目前沒有未繳交、遲交或請假座號。</p>';
+    return;
+  }
+  var html="<table><tr><th>座號</th><th>狀態</th><th>備註</th></tr>";
+  targets.forEach(function(seat){
+    var r=getRecord(ui.date,item.id,seat);
+    html+="<tr><td><b>"+seat+" 號</b></td><td>"+esc(STATUS_LABEL[r.status]);
+    if(r.status==="leave"){
+      html+=' <select data-leave="'+seat+'">'
+        +Object.keys(LEAVE_LABEL).map(function(k){
+          return '<option value="'+k+'"'+(r.leaveOption===k?" selected":"")+">"+LEAVE_LABEL[k]+"</option>";
+        }).join("")+"</select>";
+      if(r.leaveOption==="normal"){
+        html+=' <select data-pcount="'+seat+'"><option value="">罰寫次數</option>'
+          +[1,2].map(function(n){
+            return '<option value="'+n+'"'+(Number(r.penaltyCount)===n?" selected":"")+">圈詞 "+n+" 次</option>";
+          }).join("")+"</select>";
+      }
+      html+=' <button type="button" data-clear-leave="'+seat+'">清除請假</button>';
+    }
+    var pen=state.penalties[penaltyId(ui.date,item.id,seat)];
+    if(pen&&pen.status!=="cancelled"){
+      html+=' <span class="badge">罰寫圈詞 '+pen.count+" 次・"+PENALTY_STATUS_LABEL[pen.status]+"</span>";
+    }
+    html+='</td><td><input type="text" data-note="'+seat+'" value="'+esc(r.note||"")
+      +'" placeholder="備註（選填）" style="width:130px"></td></tr>';
   });
   html+="</table>";
-  if(item.type==="contact"){
-    html+='<div class="row" style="margin-top:8px"><button type="button" id="lateBatchBtn" class="primary">完成確認，產生遲到彙整批次</button>'
-      +'<span class="muted">尚未到校者請另行通知家長，系統不自動傳送。</span></div>';
-  }
   $("missingList").innerHTML=html;
   function bind(attr,field){
     Array.prototype.forEach.call($("missingList").querySelectorAll("["+attr+"]"),function(el){
       el.addEventListener("change",function(){
-        setMissingField(Number(el.getAttribute(attr)),field,el.value);
+        setLeaveField(Number(el.getAttribute(attr)),field,el.value);
       });
     });
   }
-  bind("data-cat","contactCategory");bind("data-reason","reason");
   bind("data-leave","leaveOption");bind("data-pcount","penaltyCount");
+  Array.prototype.forEach.call($("missingList").querySelectorAll("[data-clear-leave]"),function(el){
+    el.addEventListener("click",function(){clearLeave(Number(el.getAttribute("data-clear-leave")));});
+  });
+  bindNoteInputs(day,item);
+}
+function bindNoteInputs(day,item){
   Array.prototype.forEach.call($("missingList").querySelectorAll("[data-note]"),function(el){
     el.addEventListener("change",function(){
       var seat=Number(el.getAttribute("data-note"));
@@ -581,33 +940,20 @@ function renderMissing(day,item){
       });
     });
   });
-  var lb=$("lateBatchBtn");
-  if(lb)lb.addEventListener("click",function(){
-    var created=null;
-    mutate(function(){
-      item.checkCompletedAt=nowISO();
-      created=createLateBatch(day,item);
-      logOp(ui.date,item,"","","聯絡簿確認完成",created?"遲到批次 "+created.lateSeats.join("、"):"無新增遲到");
-    });
-    toast(created?"已產生遲到批次："+created.lateSeats.join("、")+" 號":"沒有新增遲到座號，未產生批次");
-  });
 }
 function pendingEntries(){
   var out=[];
   Object.keys(state.days).sort().forEach(function(date){
     var day=state.days[date];if(!day||!day.items)return;
     dayItems(day).forEach(function(item){
+      if(item.type==="contact")return;
       SEATS.forEach(function(seat){
         var r=getRecord(date,item.id,seat);
         var label="";
-        if(r.status==="correction")label="需訂正";
-        else if(r.status==="correction_pending")label="訂正待確認";
-        else if(r.status==="missing"&&item.type!=="contact"){
-          if(!r.reason)label="未繳待確認原因";
-          else if(r.reason==="not_brought")label="待補交";
-          else if(r.reason==="unfinished")label="在校補寫中";
-          else if(r.reason==="leave"&&r.leaveOption==="delayed")label="請假延後補交";
-        }
+        if(r.status==="correction")label="訂正（訂正後再給老師看）";
+        else if(r.status==="not_submitted")label="未繳交（待補交）";
+        else if(r.status==="late_submit")label="遲交（在校補完中）";
+        else if(r.status==="leave"&&r.leaveOption==="delayed")label="請假延後補交";
         if(label)out.push({date:date,itemId:item.id,itemName:item.name,seat:seat,label:label});
       });
     });
@@ -658,7 +1004,7 @@ function renderPending(){
       var id=btn.getAttribute("data-pen-cancel");
       mutate(function(){
         var p=state.penalties[id];if(!p)return;
-        p.status="cancelled";p.updatedAt=nowISO();
+        p.status="cancelled";p.cancelReason="manual";p.updatedAt=nowISO();
         logOp(p.date,{id:p.itemId,name:p.itemName},p.seat,"","已取消","罰寫取消");
       });
     });
@@ -681,9 +1027,13 @@ function renderOpLog(){
   if(logs.length===0){$("opLogList").innerHTML='<p class="muted">尚無操作紀錄。</p>';return;}
   $("opLogList").innerHTML="<table><tr><th>時間</th><th>日期</th><th>項目</th><th>座號</th><th>變更</th></tr>"
     +logs.map(function(l){
+      var isPenalty=/罰寫/.test(l.note||"");
+      var before=mapLegacyOpText(l.before,isPenalty);
+      var after=mapLegacyOpText(l.after,isPenalty);
+      var note=mapLegacyOpText(l.note,false);
       return "<tr><td>"+esc(new Date(l.time).toLocaleString("zh-TW",{hour12:false}))+"</td><td>"+esc(l.date)
         +"</td><td>"+esc(l.itemName)+"</td><td>"+(l.seat?l.seat+" 號":"")+"</td><td>"
-        +esc((l.before?l.before+" → ":"")+(l.after||"")+(l.note?"（"+l.note+"）":""))+"</td></tr>";
+        +esc((before?before+" → ":"")+(after||"")+(note?"（"+note+"）":""))+"</td></tr>";
     }).join("")+"</table>";
 }
 
@@ -769,12 +1119,18 @@ function collectRows(from,to){
       SEATS.forEach(function(seat){
         var r=getRecord(date,item.id,seat);
         var pen=state.penalties[penaltyId(date,item.id,seat)];
-        var reasonText="";
-        if(item.type==="contact")reasonText=r.contactCategory?CONTACT_CAT_LABEL[r.contactCategory]:"";
-        else if(r.reason==="leave")reasonText="請假／"+(LEAVE_LABEL[r.leaveOption]||"");
-        else if(r.reason)reasonText=REASON_LABEL[r.reason];
+        var statusText,reasonText="";
+        if(item.type==="contact"){
+          statusText=contactBadge(r)||"未點";
+        }else{
+          statusText=STATUS_LABEL[r.status]||r.status;
+          if(r.status==="not_submitted")reasonText="未帶來學校（待補交）";
+          else if(r.status==="late_submit")reasonText="未在家完成（在校補完）";
+          else if(r.status==="leave")reasonText="請假／"+(LEAVE_LABEL[r.leaveOption]||"");
+          else if(r.status==="correction")reasonText="訂正後再給老師看";
+        }
         rows.push({date:date,seat:seat,item:item.name,type:item.type,
-          status:statusLabel(item,r.status),rawStatus:r.status,reason:r.reason||"",
+          status:statusText,rawStatus:r.status,reason:r.reason||"",
           contactCategory:r.contactCategory||"",reasonText:reasonText,note:r.note||"",
           penaltyCount:pen&&pen.status!=="cancelled"?pen.count:0,
           penaltyStatus:pen?PENALTY_STATUS_LABEL[pen.status]:""});
@@ -784,20 +1140,16 @@ function collectRows(from,to){
   return rows;
 }
 function summarize(rows){
-  var s={not_brought:0,unfinished:0,leave:0,correction:0,
-    contact:{leave:0,late:0,not_arrived:0,no_book:0,unknown:0},
+  var s={submitted:0,correction:0,not_submitted:0,late_submit:0,leave:0,unchecked:0,
+    contact:{submitted:0,leave:0,late:0,not_arrived:0,no_book:0,unchecked:0},
     penaltyTotal:0,penaltyDone:0,penaltyOpen:0};
   rows.forEach(function(r){
     if(r.type==="contact"){
-      if(r.rawStatus==="missing"){
-        if(r.contactCategory&&s.contact[r.contactCategory]!=null)s.contact[r.contactCategory]++;
-        else s.contact.unknown++;
-      }
-    }else{
-      if(r.rawStatus==="missing"&&r.reason==="not_brought")s.not_brought++;
-      if(r.rawStatus==="missing"&&r.reason==="unfinished")s.unfinished++;
-      if(r.rawStatus==="missing"&&r.reason==="leave")s.leave++;
-      if(r.rawStatus==="correction"||r.rawStatus==="correction_pending")s.correction++;
+      if(r.rawStatus==="submitted")s.contact.submitted++;
+      else if(r.rawStatus==="missing"&&s.contact[r.contactCategory]!=null)s.contact[r.contactCategory]++;
+      else if(r.rawStatus==="unchecked")s.contact.unchecked++;
+    }else if(s[r.rawStatus]!=null){
+      s[r.rawStatus]++;
     }
     if(r.penaltyCount>0){
       s.penaltyTotal+=r.penaltyCount;
@@ -821,11 +1173,12 @@ function exportRange(){
 function renderStats(){
   var rg=exportRange(),rows=collectRows(rg.from,rg.to),s=summarize(rows);
   $("statsOut").innerHTML="<table><tr><th>項目</th><th>次數</th></tr>"
-    +[["作業未繳・沒帶",s.not_brought],["作業未繳・回家未完成",s.unfinished],
-      ["作業未繳・請假",s.leave],["需訂正（含待確認）",s.correction],
-      ["聯絡簿未繳・請假",s.contact.leave],["聯絡簿未繳・遲到",s.contact.late],
-      ["聯絡簿未繳・尚未到校",s.contact.not_arrived],["聯絡簿未繳・已到校但沒帶",s.contact.no_book],
-      ["聯絡簿未繳・尚未確認",s.contact.unknown],
+    +[["作業已繳交",s.submitted],["作業訂正",s.correction],
+      ["作業未繳交",s.not_submitted],["作業遲交",s.late_submit],
+      ["作業請假",s.leave],["作業未點",s.unchecked],
+      ["聯絡簿已繳交",s.contact.submitted],["聯絡簿請假",s.contact.leave],
+      ["聯絡簿遲到",s.contact.late],["聯絡簿尚未到校",s.contact.not_arrived],
+      ["聯絡簿已到校但沒帶",s.contact.no_book],["聯絡簿未點",s.contact.unchecked],
       ["罰寫總次數",s.penaltyTotal],["罰寫已完成次數",s.penaltyDone],["罰寫未完成次數",s.penaltyOpen]]
       .map(function(x){return "<tr><td>"+x[0]+"</td><td>"+x[1]+"</td></tr>";}).join("")
     +"</table><p class='muted'>期間 "+rg.from+" 至 "+rg.to+"，只含座號。</p>";
@@ -916,6 +1269,8 @@ function bindEvents(){
     ui.itemId="contact";render();
   });
   $("checkDoneBtn").addEventListener("click",checkComplete);
+  $("checklistCancelBtn").addEventListener("click",cancelChecklist);
+  $("checklistConfirmBtn").addEventListener("click",confirmChecklistComplete);
   $("undoBtn").addEventListener("click",function(){
     var prev=undoStack.pop();if(!prev)return;
     state=normalizeState(JSON.parse(prev));
@@ -942,11 +1297,12 @@ function bindEvents(){
   $("exportSummaryBtn").addEventListener("click",function(){
     var rg=exportRange(),s=summarize(collectRows(rg.from,rg.to));
     downloadCSV("作業繳交彙總_"+rg.from+"_"+rg.to+".csv",[
-      ["期間起","期間迄","作業未繳_沒帶","作業未繳_回家未完成","作業未繳_請假","需訂正",
-       "聯絡簿未繳_請假","聯絡簿未繳_遲到","聯絡簿未繳_尚未到校","聯絡簿未繳_已到校但沒帶","聯絡簿未繳_尚未確認",
+      ["期間起","期間迄","作業已繳交","作業訂正","作業未繳交","作業遲交","作業請假","作業未點",
+       "聯絡簿已繳交","聯絡簿請假","聯絡簿遲到","聯絡簿尚未到校","聯絡簿已到校但沒帶","聯絡簿未點",
        "罰寫總次數","罰寫已完成次數","罰寫未完成次數"],
-      [rg.from,rg.to,s.not_brought,s.unfinished,s.leave,s.correction,
-       s.contact.leave,s.contact.late,s.contact.not_arrived,s.contact.no_book,s.contact.unknown,
+      [rg.from,rg.to,s.submitted,s.correction,s.not_submitted,s.late_submit,s.leave,s.unchecked,
+       s.contact.submitted,s.contact.leave,s.contact.late,s.contact.not_arrived,
+       s.contact.no_book,s.contact.unchecked,
        s.penaltyTotal,s.penaltyDone,s.penaltyOpen]]);
   });
 }
