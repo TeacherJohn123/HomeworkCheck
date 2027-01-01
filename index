@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>作業繳交座號點選系統</title>
+<style>
+  :root{--bg:#f4f6f8;--card:#fff;--ink:#1f2937;--muted:#6b7280;--line:#d7dee6;--accent:#2563eb;
+    --unchecked:#eef1f4;--submitted:#dbeafe;--correction:#fee2e2;--correction_pending:#fef3c7;--done:#dcfce7;--missing:#1f2937}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+  #app{max-width:1080px;margin:0 auto;padding:12px}
+  body.compact #app{max-width:400px;padding:8px}
+  header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+  h1{font-size:20px;margin:4px 0} body.compact h1{font-size:16px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0}
+  .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.grow{flex:1}
+  button{font:inherit;border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px 12px;cursor:pointer;min-height:40px}
+  button:hover{border-color:var(--accent)}
+  button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+  button.danger{color:#b91c1c;border-color:#fca5a5}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  input,select,textarea{font:inherit;border:1px solid var(--line);border-radius:8px;padding:8px;background:#fff}
+  textarea{width:100%;min-height:110px}
+  .muted{color:var(--muted);font-size:13px}
+  #demoBanner{display:none;background:#fef3c7;border:1px solid #f59e0b;color:#92400e;border-radius:10px;padding:8px 12px;font-weight:700;margin:8px 0}
+  body.demo #demoBanner{display:block}
+  #syncStatus{font-size:13px;color:var(--muted)}
+  .tabs{display:flex;flex-wrap:wrap;gap:6px}
+  .tab{border-radius:999px;padding:7px 14px}
+  .tab.active{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:700}
+  .modes{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+  .mode{border-radius:8px;padding:7px 10px;font-size:14px}
+  .mode.active{outline:3px solid var(--accent);font-weight:700}
+  .mode[data-mode="unchecked"]{background:var(--unchecked)}
+  .mode[data-mode="submitted"]{background:var(--submitted)}
+  .mode[data-mode="correction"]{background:var(--correction)}
+  .mode[data-mode="correction_pending"]{background:var(--correction_pending)}
+  .mode[data-mode="done"]{background:var(--done)}
+  .mode[data-mode="missing"]{background:var(--missing);color:#fff}
+  #seatGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:8px;margin-top:10px}
+  body.compact #seatGrid{grid-template-columns:repeat(5,1fr);gap:6px}
+  .seat{min-height:62px;border-radius:10px;border:1px solid var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:6px 2px}
+  .seat .num{font-size:22px;font-weight:800;line-height:1}
+  .seat .st{font-size:12px;line-height:1.2;text-align:center}
+  .seat[data-status="unchecked"]{background:var(--unchecked);color:var(--muted)}
+  .seat[data-status="submitted"]{background:var(--submitted)}
+  .seat[data-status="correction"]{background:var(--correction)}
+  .seat[data-status="correction_pending"]{background:var(--correction_pending)}
+  .seat[data-status="done"]{background:var(--done)}
+  .seat[data-status="missing"]{background:var(--missing);color:#fff}
+  .summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:10px}
+  .sumBox{border:1px solid var(--line);border-radius:10px;padding:8px;font-size:14px}
+  .sumBox b{display:block;margin-bottom:2px}
+  details.card>summary{cursor:pointer;font-weight:700;font-size:16px}
+  table{border-collapse:collapse;width:100%;font-size:14px}
+  th,td{border-bottom:1px solid var(--line);padding:6px;text-align:left;vertical-align:top}
+  .importLine{display:flex;gap:8px;align-items:center;margin:6px 0}
+  .importLine input[type="text"]{flex:1}
+  .importLine input[type="checkbox"]{width:22px;height:22px}
+  .badge{display:inline-block;border-radius:999px;background:#e0e7ff;color:#3730a3;padding:1px 8px;font-size:12px;font-weight:700}
+  .hidden{display:none!important}
+  body.compact .fullOnly{display:none}
+  body.compact.expanded .fullOnly{display:block}
+  body.compact details.card{display:none}
+  body.compact.expanded details.card{display:block}
+  .toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#111827;color:#fff;border-radius:10px;padding:10px 16px;opacity:0;pointer-events:none;transition:opacity .25s;max-width:92vw;text-align:center;z-index:50}
+  .toast.show{opacity:1}
+  @media (max-width:640px){#seatGrid{grid-template-columns:repeat(5,1fr)}.seat{min-height:58px}.seat .num{font-size:20px}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>作業繳交座號點選 <span class="muted" id="classLabel"></span></h1>
+    <div class="row">
+      <span id="syncStatus">載入中…</span>
+      <button id="undoBtn" type="button">↩ 復原上一步</button>
+      <button id="floatBtn" type="button">📌 小浮窗</button>
+      <button id="expandBtn" type="button" class="hidden">展開完整功能</button>
+    </div>
+  </header>
+  <div id="demoBanner">示範模式：使用假資料，只存在這台裝置，不會寫入雲端。<button id="clearDemoBtn" type="button" class="danger" style="margin-left:8px">清除示範資料</button></div>
+
+  <section class="card">
+    <div class="row">
+      <label>日期 <input type="date" id="dateInput"></label>
+      <button id="todayBtn" type="button">今天</button>
+      <span class="grow"></span>
+      <span id="unfinishedInfo" class="badge"></span>
+    </div>
+    <div class="row fullOnly" style="margin-top:8px">
+      <button id="importBtn" type="button" class="primary">帶入前一個上課日聯絡簿</button>
+      <button id="addItemBtn" type="button">＋ 新增作業項目</button>
+      <button id="checkDoneBtn" type="button">✓ 本項檢查完成</button>
+      <span class="muted">檢查完成後，未點座號會轉為「未繳待確認原因」。</span>
+    </div>
+    <div id="importPanel" class="hidden" style="margin-top:10px">
+      <p id="importInfo" class="muted"></p>
+      <div id="importLines"></div>
+      <div class="row" style="margin-top:8px">
+        <button id="importSelectAll" type="button">全選</button>
+        <button id="importSelectNone" type="button">全不選</button>
+        <button id="importAddLine" type="button">＋ 加一行</button>
+        <span class="grow"></span>
+        <button id="importCancel" type="button">取消</button>
+        <button id="importConfirm" type="button" class="primary">確認產生應繳清單</button>
+      </div>
+      <details style="margin-top:10px">
+        <summary>讀不到聯絡簿？貼上文字備案</summary>
+        <textarea id="pasteText" placeholder="把聯絡簿內容貼在這裡，一行一項"></textarea>
+        <button id="pasteParseBtn" type="button">解析貼上文字</button>
+      </details>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="tabs" id="itemTabs"></div>
+    <div class="muted" id="itemMeta" style="margin-top:6px"></div>
+    <div class="row fullOnly" style="margin-top:6px">
+      <button id="renameItemBtn" type="button">改項目名稱</button>
+      <button id="deleteItemBtn" type="button" class="danger">刪除本項目</button>
+    </div>
+    <p class="muted" style="margin:10px 0 0">先選要套用的狀態，再點座號：</p>
+    <div class="modes" id="modeBar"></div>
+    <div id="seatGrid"></div>
+    <div class="summary" id="statusSummary"></div>
+  </section>
+
+  <section class="card fullOnly" id="missingCard">
+    <h2 style="margin:0 0 8px;font-size:16px" id="missingTitle">未繳原因確認</h2>
+    <div id="missingList"></div>
+  </section>
+
+  <details class="card" id="pendingDetails" open>
+    <summary>跨日待處理清單 <span class="badge" id="pendingCount"></span></summary>
+    <div id="pendingList" style="margin-top:8px"></div>
+  </details>
+
+  <details class="card">
+    <summary>統計與 CSV 匯出</summary>
+    <div class="row" style="margin:10px 0">
+      <label>起 <input type="date" id="exportFrom"></label>
+      <label>迄 <input type="date" id="exportTo"></label>
+      <button id="statsBtn" type="button">計算統計</button>
+      <button id="exportDetailBtn" type="button" class="primary">匯出明細 CSV</button>
+      <button id="exportSummaryBtn" type="button">匯出彙總 CSV</button>
+    </div>
+    <div id="statsOut"></div>
+  </details>
+
+  <details class="card">
+    <summary>遲到彙整批次</summary>
+    <div id="lateBatchList" style="margin-top:8px"></div>
+  </details>
+
+  <details class="card">
+    <summary>操作紀錄</summary>
+    <div id="opLogList" style="margin-top:8px"></div>
+  </details>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script>
+"use strict";
+/*PURE_START*/
+function normalizeContactBooks(raw){
+  if(!raw) return [];
+  var arr=Array.isArray(raw)?raw:Object.keys(raw).sort(function(a,b){return Number(a)-Number(b);}).map(function(k){return raw[k];});
+  return arr.filter(function(e){return e&&typeof e.date==="string";})
+    .map(function(e){return{date:e.date,content:String(e.content||""),updatedAt:e.updatedAt||""};});
+}
+function selectPreviousContact(entries,targetDate){
+  var best=null;
+  entries.forEach(function(e){if(e.date<targetDate&&(!best||e.date>best.date))best=e;});
+  return best;
+}
+function parseLines(content){
+  return String(content||"").split(/\r?\n/).map(function(s){return s.trim();}).filter(function(s){return s.length>0;});
+}
+function looksLikeHomework(line){
+  if(/(通知|攜帶|請帶|帶回|值日|家長|簽名|提醒|明天|穿著|回條|報名|集合|活動|放假)/.test(line)
+     &&!/(習|作業|圈詞|作文|練習|訂正|背|預習|複習)/.test(line))return false;
+  return /(習|作業|圈詞|作文|練習|訂正|背誦|背|朗讀|閱讀|預習|複習|寫|算|造句|成語|生字|注音|國字|數練|學習單|平考|小考)/.test(line);
+}
+function penaltyCountForReason(reason,leaveOption,manualCount){
+  if(reason==="not_brought")return 2;
+  if(reason==="unfinished")return 1;
+  if(reason==="leave"&&leaveOption==="normal"){var n=Number(manualCount);return(n===1||n===2)?n:0;}
+  return 0;
+}
+function totalPenaltyCount(records){
+  return records.reduce(function(sum,r){
+    if(r.type==="contact")return sum;
+    return sum+penaltyCountForReason(r.reason,r.leaveOption,r.penaltyCount);
+  },0);
+}
+function newLateSeats(lateSeats,existingBatches,date){
+  var seen={};
+  (existingBatches||[]).forEach(function(b){
+    if(b&&b.date===date)(b.lateSeats||[]).forEach(function(s){seen[s]=true;});
+  });
+  return (lateSeats||[]).filter(function(s){return!seen[s];}).sort(function(a,b){return a-b;});
+}
+function csvEscape(v){
+  var s=String(v==null?"":v);
+  return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;
+}
+function buildCSV(rows){
+  return "\uFEFF"+rows.map(function(r){return r.map(csvEscape).join(",");}).join("\r\n")+"\r\n";
+}
+function localDateString(d){
+  d=d||new Date();
+  var p=function(n){return String(n).padStart(2,"0");};
+  return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate());
+}
+/*PURE_END*/
+
+var FIREBASE_CONFIG={
+  apiKey:"AIzaSyB7k5cMv5hgHZ_LCAKjXo8EuYMVdL5x3so",
+  authDomain:"class-tools-49588.firebaseapp.com",
+  databaseURL:"https://class-tools-49588-default-rtdb.firebaseio.com",
+  projectId:"class-tools-49588",
+  storageBucket:"class-tools-49588.firebasestorage.app",
+  messagingSenderId:"126467689374",
+  appId:"1:126467689374:web:140f12f8830ab4eee9e48f"
+};
+var params=new URLSearchParams(location.search);
+var CLASS_ID=(params.get("class")||"X-501").replace(/[^A-Za-z0-9_-]/g,"")||"X-501";
+var DEMO=params.get("demo")==="1";
+var COMPACT=params.get("compact")==="1";
+var SEATS=[];for(var i=1;i<=29;i++)SEATS.push(i);
+var STATUS_LABEL={unchecked:"尚未確認",submitted:"已繳待批改",correction:"需訂正",correction_pending:"訂正待確認",done:"完成",missing:"未繳"};
+var CONTACT_STATUS_LABEL={unchecked:"尚未確認",submitted:"已繳",missing:"未繳"};
+var REASON_LABEL={not_brought:"沒帶作業（待補交）",unfinished:"回家未完成（在校補寫中）",leave:"請假"};
+var LEAVE_LABEL={exempt:"免罰寫",delayed:"延後補交",normal:"照常處理"};
+var CONTACT_CAT_LABEL={leave:"請假",late:"遲到",not_arrived:"尚未到校",no_book:"已到校但沒帶聯絡簿"};
+var PENALTY_STATUS_LABEL={pending:"待完成",awaiting:"待老師確認",done:"完成",cancelled:"已取消"};
+var ALLOWED={unchecked:["submitted","missing"],submitted:["correction","done","missing"],
+  correction:["correction_pending","submitted","missing"],correction_pending:["done","correction"],
+  done:["correction","submitted"],missing:["submitted"]};
+
+// ---- 狀態 ----
+var CLIENT_ID="c"+Math.random().toString(36).slice(2,10);
+function emptyState(){return{version:1,meta:{clientId:CLIENT_ID,savedAt:""},days:{},penalties:{},lateBatches:{},opLog:{}};}
+var state=emptyState();
+var ui={date:localDateString(),itemId:"contact",mode:"submitted",importSourceDate:""};
+var undoStack=[];
+var dbRef=null,saveTimer=null,lastSavedJSON="";
+
+function $(id){return document.getElementById(id);}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+function toast(msg){var t=$("toast");t.textContent=msg;t.classList.add("show");setTimeout(function(){t.classList.remove("show");},2600);}
+function setSync(msg){$("syncStatus").textContent=msg;}
+function nowISO(){return new Date().toISOString();}
+function uid(prefix){return prefix+"_"+Date.now().toString(36)+Math.random().toString(36).slice(2,7);}
+
+function ensureDay(date){
+  if(!state.days[date])state.days[date]={date:date,items:{},records:{}};
+  var day=state.days[date];
+  if(!day.items)day.items={};
+  if(!day.records)day.records={};
+  if(!day.items.contact){
+    day.items.contact={id:"contact",name:"聯絡簿",type:"contact",sourceDate:"",createdAt:nowISO(),checkCompletedAt:""};
+  }
+  return day;
+}
+function dayItems(day){
+  return Object.keys(day.items).map(function(k){return day.items[k];})
+    .sort(function(a,b){
+      if(a.type==="contact")return -1; if(b.type==="contact")return 1;
+      return String(a.createdAt).localeCompare(String(b.createdAt));
+    });
+}
+function getRecord(date,itemId,seat){
+  var day=state.days[date]; if(!day||!day.records[itemId])return{status:"unchecked"};
+  return day.records[itemId][seat]||day.records[itemId][String(seat)]||{status:"unchecked"};
+}
+function currentDay(){return ensureDay(ui.date);}
+function currentItem(){
+  var day=currentDay();
+  if(!day.items[ui.itemId])ui.itemId="contact";
+  return day.items[ui.itemId];
+}
+function statusLabel(item,status){
+  return item.type==="contact"?(CONTACT_STATUS_LABEL[status]||status):(STATUS_LABEL[status]||status);
+}
+function pushUndo(){
+  undoStack.push(JSON.stringify(state));
+  if(undoStack.length>30)undoStack.shift();
+  $("undoBtn").disabled=false;
+}
+function logOp(date,item,seat,before,after,note){
+  var id=uid("log");
+  state.opLog[id]={id:id,time:nowISO(),date:date,itemId:item?item.id:"",itemName:item?item.name:"",
+    seat:seat||"",before:before||"",after:after||"",note:note||""};
+  var keys=Object.keys(state.opLog);
+  if(keys.length>2000){ // 只保留最近 2000 筆操作紀錄，避免無限成長
+    keys.sort(function(a,b){return String(state.opLog[a].time).localeCompare(String(state.opLog[b].time));});
+    keys.slice(0,keys.length-2000).forEach(function(k){delete state.opLog[k];});
+  }
+}
+function mutate(fn){
+  pushUndo(); fn(); saveSoon(); render();
+}
+
+// ---- 儲存 / 同步 ----
+function saveSoon(){
+  setSync(DEMO?"示範模式（本機）":"儲存中…");
+  clearTimeout(saveTimer);
+  saveTimer=setTimeout(saveNow,400);
+}
+function saveNow(){
+  state.meta={clientId:CLIENT_ID,savedAt:nowISO()};
+  var json=JSON.stringify(state);
+  lastSavedJSON=json;
+  if(DEMO){
+    try{localStorage.setItem("homeworkDemo_"+CLASS_ID,json);setSync("示範模式（本機已存）");}
+    catch(e){setSync("本機儲存失敗");}
+    return;
+  }
+  if(!dbRef){setSync("尚未連線");return;}
+  dbRef.set(state).then(function(){setSync("已同步 "+new Date().toLocaleTimeString("zh-TW",{hour12:false}));})
+    .catch(function(err){setSync("儲存失敗："+(err&&err.message?err.message:err));toast("雲端儲存失敗，請檢查網路或 Firebase Rules");});
+}
+function normalizeState(val){
+  var s=emptyState();
+  if(!val)return s;
+  s.version=val.version||1; s.meta=val.meta||s.meta;
+  s.days=val.days||{}; s.penalties=val.penalties||{};
+  s.lateBatches=val.lateBatches||{}; s.opLog=val.opLog||{};
+  return s;
+}
+function initData(){
+  if(DEMO){
+    try{
+      var raw=localStorage.getItem("homeworkDemo_"+CLASS_ID);
+      if(raw)state=normalizeState(JSON.parse(raw));
+    }catch(e){}
+    setSync("示範模式（本機）");
+    render(); return;
+  }
+  try{
+    firebase.initializeApp(FIREBASE_CONFIG);
+    dbRef=firebase.database().ref("homework_data_"+CLASS_ID);
+  }catch(e){setSync("Firebase 初始化失敗");render();return;}
+  setSync("連線中…");
+  dbRef.on("value",function(snap){
+    var val=snap.val();
+    if(val==null){state=emptyState();ensureDay(ui.date);saveSoon();render();return;}
+    var incoming=normalizeState(val);
+    if(incoming.meta&&incoming.meta.clientId===CLIENT_ID){setSync("已同步");return;}
+    if(JSON.stringify(incoming)===lastSavedJSON)return;
+    state=incoming;
+    setSync("已同步（收到其他裝置更新）");
+    render();
+  },function(err){setSync("讀取失敗："+(err&&err.message?err.message:err));});
+  window.addEventListener("offline",function(){setSync("離線中，變更將於連線後儲存");});
+  window.addEventListener("online",function(){setSync("已連線，儲存中…");saveSoon();});
+}
+
+// ---- 罰寫同步 ----
+function penaltyId(date,itemId,seat){return "pen_"+date+"_"+itemId+"_"+seat;}
+function syncPenalty(date,item,seat,record){
+  var id=penaltyId(date,item.id,seat);
+  var count=item.type==="contact"?0:penaltyCountForReason(record.reason,record.leaveOption,record.penaltyCount);
+  var existing=state.penalties[id];
+  if(count===0){
+    if(existing&&existing.status!=="cancelled"){
+      existing.status="cancelled";existing.updatedAt=nowISO();
+    }
+    return;
+  }
+  if(!existing){
+    state.penalties[id]={id:id,date:date,itemId:item.id,itemName:item.name,seat:seat,
+      reason:record.reason,leaveOption:record.leaveOption||"",count:count,status:"pending",
+      createdAt:nowISO(),updatedAt:nowISO(),completedAt:""};
+  }else{
+    var changed=existing.count!==count||existing.reason!==record.reason||existing.status==="cancelled";
+    existing.itemName=item.name;existing.reason=record.reason;
+    existing.leaveOption=record.leaveOption||"";existing.count=count;existing.updatedAt=nowISO();
+    if(changed){existing.status="pending";existing.completedAt="";}
+  }
+}
+
+// ---- 座號狀態套用 ----
+function applyStatus(seat){
+  var day=currentDay(),item=currentItem();
+  var before=getRecord(ui.date,item.id,seat);
+  var target=ui.mode;
+  if(before.status===target){toast(seat+" 號已是「"+statusLabel(item,target)+"」");return;}
+  if(item.type==="contact"&&["unchecked","submitted","missing"].indexOf(target)<0){
+    toast("聯絡簿只有尚未確認／已繳／未繳");return;
+  }
+  if(target!=="unchecked"&&before.status!=="unchecked"||target!=="unchecked"){
+    var allowed=ALLOWED[before.status]||[];
+    if(target!=="unchecked"&&allowed.indexOf(target)<0){
+      toast("不能從「"+statusLabel(item,before.status)+"」直接改成「"+statusLabel(item,target)+"」，請依流程點選或先改回尚未確認");
+      return;
+    }
+  }
+  mutate(function(){
+    if(!day.records[item.id])day.records[item.id]={};
+    var rec=Object.assign({},before);
+    rec.status=target;rec.updatedAt=nowISO();
+    if(target!=="missing"){rec.reason="";rec.leaveOption="";rec.contactCategory="";}
+    day.records[item.id][seat]=rec;
+    // 補交後罰寫仍獨立追蹤，不自動取消；改回「尚未確認」視為點錯修正，才同步取消罰寫
+    if(target==="missing"||target==="unchecked")syncPenalty(ui.date,item,seat,rec);
+    logOp(ui.date,item,seat,statusLabel(item,before.status),statusLabel(item,target),"");
+  });
+}
+function setMissingField(seat,field,value){
+  var day=currentDay(),item=currentItem();
+  mutate(function(){
+    if(!day.records[item.id])day.records[item.id]={};
+    var rec=Object.assign({},getRecord(ui.date,item.id,seat));
+    rec.status="missing";rec[field]=value;rec.updatedAt=nowISO();
+    if(field==="reason"&&value!=="leave"){rec.leaveOption="";}
+    if(field==="reason"&&value==="leave"&&!rec.leaveOption){rec.leaveOption="exempt";}
+    day.records[item.id][seat]=rec;
+    syncPenalty(ui.date,item,seat,rec);
+    logOp(ui.date,item,seat,"未繳","未繳／"+value,"原因確認");
+  });
+}
+function checkComplete(){
+  var day=currentDay(),item=currentItem();
+  var changed=0;
+  mutate(function(){
+    if(!day.records[item.id])day.records[item.id]={};
+    SEATS.forEach(function(seat){
+      var rec=getRecord(ui.date,item.id,seat);
+      if(rec.status==="unchecked"){
+        day.records[item.id][seat]={status:"missing",reason:"",leaveOption:"",contactCategory:"",note:"",updatedAt:nowISO()};
+        changed++;
+      }
+    });
+    item.checkCompletedAt=nowISO();
+    logOp(ui.date,item,"","","檢查完成","未點轉未繳 "+changed+" 位");
+    if(item.type==="contact")createLateBatch(day,item);
+  });
+  toast("「"+item.name+"」檢查完成，未點轉未繳 "+changed+" 位");
+}
+function createLateBatch(day,item){
+  var lateSeats=SEATS.filter(function(seat){
+    var r=getRecord(ui.date,item.id,seat);
+    return r.status==="missing"&&r.contactCategory==="late";
+  });
+  var batches=Object.keys(state.lateBatches).map(function(k){return state.lateBatches[k];});
+  var fresh=newLateSeats(lateSeats,batches,ui.date);
+  if(fresh.length===0)return null;
+  var id=uid("late");
+  state.lateBatches[id]={id:id,date:ui.date,completedAt:nowISO(),lateSeats:fresh,status:"pending_ask"};
+  logOp(ui.date,item,"","","遲到批次","座號 "+fresh.join("、"));
+  return state.lateBatches[id];
+}
+
+// ---- 畫面渲染 ----
+function render(){
+  var day=currentDay(),item=currentItem();
+  $("classLabel").textContent="（"+CLASS_ID+(DEMO?"・示範":"")+"）";
+  if($("dateInput").value!==ui.date)$("dateInput").value=ui.date;
+  // 項目分頁
+  $("itemTabs").innerHTML=dayItems(day).map(function(it){
+    var miss=SEATS.filter(function(s){return getRecord(ui.date,it.id,s).status==="missing";}).length;
+    var un=SEATS.filter(function(s){return getRecord(ui.date,it.id,s).status==="unchecked";}).length;
+    return '<button type="button" class="tab'+(it.id===item.id?" active":"")+'" data-item="'+esc(it.id)+'">'
+      +esc(it.name)+(miss?' <span class="badge">未繳'+miss+"</span>":"")+(un?' <span class="badge">未確認'+un+"</span>":"")+"</button>";
+  }).join("");
+  Array.prototype.forEach.call($("itemTabs").querySelectorAll("[data-item]"),function(btn){
+    btn.addEventListener("click",function(){ui.itemId=btn.getAttribute("data-item");render();});
+  });
+  $("itemMeta").textContent="目前項目："+item.name
+    +(item.sourceDate?"（帶入自 "+item.sourceDate+" 聯絡簿）":"")
+    +(item.checkCompletedAt?"・已於 "+new Date(item.checkCompletedAt).toLocaleString("zh-TW",{hour12:false})+" 檢查完成":"・尚未檢查完成");
+  $("renameItemBtn").disabled=item.type==="contact";
+  $("deleteItemBtn").disabled=item.type==="contact";
+  // 模式列
+  var modes=item.type==="contact"?["submitted","missing","unchecked"]
+    :["submitted","correction","correction_pending","done","missing","unchecked"];
+  if(modes.indexOf(ui.mode)<0)ui.mode="submitted";
+  $("modeBar").innerHTML=modes.map(function(m){
+    return '<button type="button" class="mode'+(ui.mode===m?" active":"")+'" data-mode="'+m+'">'+statusLabel(item,m)+"</button>";
+  }).join("");
+  Array.prototype.forEach.call($("modeBar").querySelectorAll("[data-mode]"),function(btn){
+    btn.addEventListener("click",function(){ui.mode=btn.getAttribute("data-mode");render();});
+  });
+  // 座號格
+  $("seatGrid").innerHTML=SEATS.map(function(seat){
+    var r=getRecord(ui.date,item.id,seat);
+    var extra="";
+    if(r.status==="missing"){
+      if(item.type==="contact")extra=r.contactCategory?CONTACT_CAT_LABEL[r.contactCategory]:"待確認";
+      else extra=r.reason?REASON_LABEL[r.reason]:"待確認原因";
+    }
+    return '<button type="button" class="seat" data-seat="'+seat+'" data-status="'+r.status+'">'
+      +'<span class="num">'+seat+'</span><span class="st">'+esc(statusLabel(item,r.status))+(extra?"<br>"+esc(extra):"")+"</span></button>";
+  }).join("");
+  Array.prototype.forEach.call($("seatGrid").querySelectorAll("[data-seat]"),function(btn){
+    btn.addEventListener("click",function(){applyStatus(Number(btn.getAttribute("data-seat")));});
+  });
+  // 狀態彙總
+  var order=item.type==="contact"?["submitted","missing","unchecked"]
+    :["submitted","correction","correction_pending","done","missing","unchecked"];
+  $("statusSummary").innerHTML=order.map(function(st){
+    var seats=SEATS.filter(function(s){return getRecord(ui.date,item.id,s).status===st;});
+    return '<div class="sumBox"><b>'+statusLabel(item,st)+" "+seats.length+" 位</b>"
+      +(seats.length?seats.join("、")+" 號":"—")+"</div>";
+  }).join("");
+  var unfinished=SEATS.filter(function(s){
+    var st=getRecord(ui.date,item.id,s).status;
+    return st!=="done"&&!(item.type==="contact"&&st==="submitted");
+  }).length;
+  $("unfinishedInfo").textContent=item.name+"未完成 "+unfinished+" 位";
+  renderMissing(day,item);
+  renderPending();
+  renderLateBatches();
+  renderOpLog();
+  $("undoBtn").disabled=undoStack.length===0;
+}
+function renderMissing(day,item){
+  var missing=SEATS.filter(function(s){return getRecord(ui.date,item.id,s).status==="missing";});
+  $("missingTitle").textContent=item.type==="contact"?"聯絡簿未繳確認（只記錄、不罰寫）":"「"+item.name+"」未繳原因確認";
+  if(missing.length===0){$("missingList").innerHTML='<p class="muted">目前沒有未繳座號。</p>';return;}
+  var html="<table><tr><th>座號</th><th>確認</th><th>備註</th></tr>";
+  missing.forEach(function(seat){
+    var r=getRecord(ui.date,item.id,seat);
+    html+="<tr><td><b>"+seat+" 號</b></td><td>";
+    if(item.type==="contact"){
+      html+='<select data-cat="'+seat+'"><option value="">尚未確認</option>'
+        +Object.keys(CONTACT_CAT_LABEL).map(function(k){
+          return '<option value="'+k+'"'+(r.contactCategory===k?" selected":"")+">"+CONTACT_CAT_LABEL[k]+"</option>";
+        }).join("")+"</select>";
+      if(r.contactCategory==="not_arrived")html+=' <span class="badge">請通知家長確認</span>';
+    }else{
+      html+='<select data-reason="'+seat+'"><option value="">尚未確認原因</option>'
+        +Object.keys(REASON_LABEL).map(function(k){
+          return '<option value="'+k+'"'+(r.reason===k?" selected":"")+">"+REASON_LABEL[k]+"</option>";
+        }).join("")+"</select>";
+      if(r.reason==="leave"){
+        html+=' <select data-leave="'+seat+'">'
+          +Object.keys(LEAVE_LABEL).map(function(k){
+            return '<option value="'+k+'"'+(r.leaveOption===k?" selected":"")+">"+LEAVE_LABEL[k]+"</option>";
+          }).join("")+"</select>";
+        if(r.leaveOption==="normal"){
+          html+=' <select data-pcount="'+seat+'"><option value="">罰寫次數</option>'
+            +[1,2].map(function(n){return '<option value="'+n+'"'+(Number(r.penaltyCount)===n?" selected":"")+">圈詞 "+n+" 次</option>";}).join("")
+            +"</select>";
+        }
+      }
+      var pen=state.penalties[penaltyId(ui.date,item.id,seat)];
+      if(pen&&pen.status!=="cancelled")html+=' <span class="badge">罰寫圈詞 '+pen.count+" 次・"+PENALTY_STATUS_LABEL[pen.status]+"</span>";
+    }
+    html+='</td><td><input type="text" data-note="'+seat+'" value="'+esc(r.note||"")+'" placeholder="備註（選填）" style="width:130px"></td></tr>';
+  });
+  html+="</table>";
+  if(item.type==="contact"){
+    html+='<div class="row" style="margin-top:8px"><button type="button" id="lateBatchBtn" class="primary">完成確認，產生遲到彙整批次</button>'
+      +'<span class="muted">尚未到校者請另行通知家長，系統不自動傳送。</span></div>';
+  }
+  $("missingList").innerHTML=html;
+  function bind(attr,field){
+    Array.prototype.forEach.call($("missingList").querySelectorAll("["+attr+"]"),function(el){
+      el.addEventListener("change",function(){
+        setMissingField(Number(el.getAttribute(attr)),field,el.value);
+      });
+    });
+  }
+  bind("data-cat","contactCategory");bind("data-reason","reason");
+  bind("data-leave","leaveOption");bind("data-pcount","penaltyCount");
+  Array.prototype.forEach.call($("missingList").querySelectorAll("[data-note]"),function(el){
+    el.addEventListener("change",function(){
+      var seat=Number(el.getAttribute("data-note"));
+      mutate(function(){
+        if(!day.records[item.id])day.records[item.id]={};
+        var rec=Object.assign({},getRecord(ui.date,item.id,seat));
+        rec.note=el.value;rec.updatedAt=nowISO();
+        day.records[item.id][seat]=rec;
+      });
+    });
+  });
+  var lb=$("lateBatchBtn");
+  if(lb)lb.addEventListener("click",function(){
+    var created=null;
+    mutate(function(){
+      item.checkCompletedAt=nowISO();
+      created=createLateBatch(day,item);
+      logOp(ui.date,item,"","","聯絡簿確認完成",created?"遲到批次 "+created.lateSeats.join("、"):"無新增遲到");
+    });
+    toast(created?"已產生遲到批次："+created.lateSeats.join("、")+" 號":"沒有新增遲到座號，未產生批次");
+  });
+}
+function pendingEntries(){
+  var out=[];
+  Object.keys(state.days).sort().forEach(function(date){
+    var day=state.days[date];if(!day||!day.items)return;
+    dayItems(day).forEach(function(item){
+      SEATS.forEach(function(seat){
+        var r=getRecord(date,item.id,seat);
+        var label="";
+        if(r.status==="correction")label="需訂正";
+        else if(r.status==="correction_pending")label="訂正待確認";
+        else if(r.status==="missing"&&item.type!=="contact"){
+          if(!r.reason)label="未繳待確認原因";
+          else if(r.reason==="not_brought")label="待補交";
+          else if(r.reason==="unfinished")label="在校補寫中";
+          else if(r.reason==="leave"&&r.leaveOption==="delayed")label="請假延後補交";
+        }
+        if(label)out.push({date:date,itemId:item.id,itemName:item.name,seat:seat,label:label});
+      });
+    });
+  });
+  Object.keys(state.penalties).forEach(function(id){
+    var p=state.penalties[id];
+    if(p.status==="pending"||p.status==="awaiting"){
+      out.push({date:p.date,itemId:p.itemId,itemName:p.itemName,seat:p.seat,
+        label:"罰寫圈詞 "+p.count+" 次・"+PENALTY_STATUS_LABEL[p.status],penaltyId:id});
+    }
+  });
+  return out.sort(function(a,b){return a.date.localeCompare(b.date)||a.seat-b.seat;});
+}
+function renderPending(){
+  var list=pendingEntries();
+  $("pendingCount").textContent=list.length+" 件";
+  if(list.length===0){$("pendingList").innerHTML='<p class="muted">沒有待處理事項。</p>';return;}
+  $("pendingList").innerHTML="<table><tr><th>日期</th><th>座號</th><th>項目</th><th>狀態</th><th></th></tr>"
+    +list.map(function(e,idx){
+      var action=e.penaltyId
+        ?'<button type="button" data-pen="'+esc(e.penaltyId)+'">罰寫狀態下一步</button> <button type="button" class="danger" data-pen-cancel="'+esc(e.penaltyId)+'">取消罰寫</button>'
+        :'<button type="button" data-jump="'+idx+'">前往處理</button>';
+      return "<tr><td>"+esc(e.date)+"</td><td>"+e.seat+" 號</td><td>"+esc(e.itemName)+"</td><td>"+esc(e.label)+"</td><td>"+action+"</td></tr>";
+    }).join("")+"</table>";
+  Array.prototype.forEach.call($("pendingList").querySelectorAll("[data-jump]"),function(btn){
+    btn.addEventListener("click",function(){
+      var e=list[Number(btn.getAttribute("data-jump"))];
+      ui.date=e.date;ui.itemId=e.itemId;render();
+      window.scrollTo({top:0,behavior:"smooth"});
+    });
+  });
+  Array.prototype.forEach.call($("pendingList").querySelectorAll("[data-pen]"),function(btn){
+    btn.addEventListener("click",function(){
+      var id=btn.getAttribute("data-pen");
+      mutate(function(){
+        var p=state.penalties[id];if(!p)return;
+        var before=PENALTY_STATUS_LABEL[p.status];
+        p.status=p.status==="pending"?"awaiting":"done";
+        p.updatedAt=nowISO();
+        if(p.status==="done")p.completedAt=nowISO();
+        logOp(p.date,{id:p.itemId,name:p.itemName},p.seat,before,PENALTY_STATUS_LABEL[p.status],"罰寫");
+      });
+    });
+  });
+  Array.prototype.forEach.call($("pendingList").querySelectorAll("[data-pen-cancel]"),function(btn){
+    btn.addEventListener("click",function(){
+      if(!confirm("確定取消這筆罰寫嗎？"))return;
+      var id=btn.getAttribute("data-pen-cancel");
+      mutate(function(){
+        var p=state.penalties[id];if(!p)return;
+        p.status="cancelled";p.updatedAt=nowISO();
+        logOp(p.date,{id:p.itemId,name:p.itemName},p.seat,"","已取消","罰寫取消");
+      });
+    });
+  });
+}
+function renderLateBatches(){
+  var batches=Object.keys(state.lateBatches).map(function(k){return state.lateBatches[k];})
+    .sort(function(a,b){return String(b.completedAt).localeCompare(String(a.completedAt));});
+  if(batches.length===0){$("lateBatchList").innerHTML='<p class="muted">尚無遲到批次。聯絡簿檢查完成並確認遲到座號後會產生。</p>';return;}
+  $("lateBatchList").innerHTML="<table><tr><th>日期</th><th>完成時間</th><th>遲到座號</th><th>狀態</th></tr>"
+    +batches.map(function(b){
+      return "<tr><td>"+esc(b.date)+"</td><td>"+esc(new Date(b.completedAt).toLocaleString("zh-TW",{hour12:false}))
+        +"</td><td>"+(b.lateSeats||[]).join("、")+" 號</td><td>"+esc(b.status)+"</td></tr>";
+    }).join("")+"</table>"
+    +'<p class="muted">Muse 會唯讀讀取 status 為 pending_ask 的批次，查重後詢問老師是否登錄上學遲到。</p>';
+}
+function renderOpLog(){
+  var logs=Object.keys(state.opLog).map(function(k){return state.opLog[k];})
+    .sort(function(a,b){return String(b.time).localeCompare(String(a.time));}).slice(0,100);
+  if(logs.length===0){$("opLogList").innerHTML='<p class="muted">尚無操作紀錄。</p>';return;}
+  $("opLogList").innerHTML="<table><tr><th>時間</th><th>日期</th><th>項目</th><th>座號</th><th>變更</th></tr>"
+    +logs.map(function(l){
+      return "<tr><td>"+esc(new Date(l.time).toLocaleString("zh-TW",{hour12:false}))+"</td><td>"+esc(l.date)
+        +"</td><td>"+esc(l.itemName)+"</td><td>"+(l.seat?l.seat+" 號":"")+"</td><td>"
+        +esc((l.before?l.before+" → ":"")+(l.after||"")+(l.note?"（"+l.note+"）":""))+"</td></tr>";
+    }).join("")+"</table>";
+}
+
+// ---- 聯絡簿帶入 ----
+function showImportLines(lines,sourceDate,info){
+  ui.importSourceDate=sourceDate||"";
+  $("importInfo").textContent=info;
+  $("importLines").innerHTML=lines.map(function(line){
+    return '<div class="importLine"><input type="checkbox" '+(looksLikeHomework(line)?"checked":"")
+      +'><input type="text" value="'+esc(line)+'"><button type="button" class="danger" data-del-line>刪除</button></div>';
+  }).join("")||'<p class="muted">沒有可勾選的行，可用下方貼上文字或「加一行」。</p>';
+  bindImportLineDeletes();
+  $("importPanel").classList.remove("hidden");
+}
+function bindImportLineDeletes(){
+  Array.prototype.forEach.call($("importLines").querySelectorAll("[data-del-line]"),function(btn){
+    btn.addEventListener("click",function(){btn.parentNode.remove();});
+  });
+}
+function demoContactBooks(){
+  var d=new Date(ui.date+"T00:00:00");
+  do{d.setDate(d.getDate()-1);}while(d.getDay()===0||d.getDay()===6);
+  return[{date:localDateString(d),updatedAt:nowISO(),content:[
+    "國習第 11 課","數習第 8 單元","圈詞第 12 課寫 2 次","作文第三篇訂正",
+    "通知：明天帶水壺","值日生提醒","家長簽名"].join("\n")}];
+}
+function importContactBook(){
+  $("importPanel").classList.remove("hidden");
+  $("importInfo").textContent="讀取聯絡簿中…";
+  $("importLines").innerHTML="";
+  function handle(entries){
+    var prev=selectPreviousContact(normalizeContactBooks(entries),ui.date);
+    if(!prev){
+      showImportLines([],"","找不到 "+ui.date+" 之前的聯絡簿，請用下方貼上文字備案。");
+      return;
+    }
+    showImportLines(parseLines(prev.content),prev.date,
+      "帶入自 "+prev.date+" 聯絡簿（前一個上課日）。請勾選應繳作業，可改名或刪除；未勾選的行不會儲存。");
+  }
+  if(DEMO){handle(demoContactBooks());return;}
+  if(typeof firebase==="undefined"){showImportLines([],"","Firebase 尚未載入，請用貼上文字備案。");return;}
+  // 只唯讀 contactBooks 子路徑，絕不讀整個 classroom_data 根節點
+  firebase.database().ref("classroom_data_"+CLASS_ID+"/contactBooks").once("value")
+    .then(function(snap){handle(snap.val());})
+    .catch(function(err){
+      showImportLines([],"","聯絡簿讀取失敗（"+(err&&err.message?err.message:err)+"），請用下方貼上文字備案。");
+    });
+}
+function confirmImport(){
+  var names=[];
+  Array.prototype.forEach.call($("importLines").querySelectorAll(".importLine"),function(row){
+    var cb=row.querySelector('input[type="checkbox"]');
+    var tx=row.querySelector('input[type="text"]');
+    if(cb&&cb.checked&&tx&&tx.value.trim())names.push(tx.value.trim());
+  });
+  if(names.length===0){toast("請至少勾選一項作業");return;}
+  var day=currentDay();
+  var existing={};
+  dayItems(day).forEach(function(it){existing[it.name]=true;});
+  var dup=names.filter(function(n){return existing[n];});
+  if(dup.length&&!confirm("以下項目今天已存在，仍要重複新增嗎？\n"+dup.join("、")))return;
+  mutate(function(){
+    names.forEach(function(name){
+      var id=uid("hw");
+      day.items[id]={id:id,name:name,type:"homework",sourceDate:ui.importSourceDate||"",createdAt:nowISO(),checkCompletedAt:""};
+      logOp(ui.date,day.items[id],"","","新增應繳項目",ui.importSourceDate?"帶入自 "+ui.importSourceDate:"手動新增");
+    });
+  });
+  $("importPanel").classList.add("hidden");
+  var items=dayItems(currentDay());
+  if(items.length>1)ui.itemId=items[1].id;
+  render();
+  toast("已產生 "+names.length+" 項應繳清單");
+}
+
+// ---- 統計與匯出 ----
+function collectRows(from,to){
+  var rows=[];
+  Object.keys(state.days).sort().forEach(function(date){
+    if(date<from||date>to)return;
+    var day=state.days[date];if(!day||!day.items)return;
+    dayItems(day).forEach(function(item){
+      SEATS.forEach(function(seat){
+        var r=getRecord(date,item.id,seat);
+        var pen=state.penalties[penaltyId(date,item.id,seat)];
+        var reasonText="";
+        if(item.type==="contact")reasonText=r.contactCategory?CONTACT_CAT_LABEL[r.contactCategory]:"";
+        else if(r.reason==="leave")reasonText="請假／"+(LEAVE_LABEL[r.leaveOption]||"");
+        else if(r.reason)reasonText=REASON_LABEL[r.reason];
+        rows.push({date:date,seat:seat,item:item.name,type:item.type,
+          status:statusLabel(item,r.status),rawStatus:r.status,reason:r.reason||"",
+          contactCategory:r.contactCategory||"",reasonText:reasonText,note:r.note||"",
+          penaltyCount:pen&&pen.status!=="cancelled"?pen.count:0,
+          penaltyStatus:pen?PENALTY_STATUS_LABEL[pen.status]:""});
+      });
+    });
+  });
+  return rows;
+}
+function summarize(rows){
+  var s={not_brought:0,unfinished:0,leave:0,correction:0,
+    contact:{leave:0,late:0,not_arrived:0,no_book:0,unknown:0},
+    penaltyTotal:0,penaltyDone:0,penaltyOpen:0};
+  rows.forEach(function(r){
+    if(r.type==="contact"){
+      if(r.rawStatus==="missing"){
+        if(r.contactCategory&&s.contact[r.contactCategory]!=null)s.contact[r.contactCategory]++;
+        else s.contact.unknown++;
+      }
+    }else{
+      if(r.rawStatus==="missing"&&r.reason==="not_brought")s.not_brought++;
+      if(r.rawStatus==="missing"&&r.reason==="unfinished")s.unfinished++;
+      if(r.rawStatus==="missing"&&r.reason==="leave")s.leave++;
+      if(r.rawStatus==="correction"||r.rawStatus==="correction_pending")s.correction++;
+    }
+    if(r.penaltyCount>0){
+      s.penaltyTotal+=r.penaltyCount;
+      if(r.penaltyStatus==="完成")s.penaltyDone+=r.penaltyCount;else s.penaltyOpen+=r.penaltyCount;
+    }
+  });
+  return s;
+}
+function downloadCSV(filename,rows){
+  var blob=new Blob([buildCSV(rows)],{type:"text/csv;charset=utf-8"});
+  var a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);a.download=filename;
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(function(){URL.revokeObjectURL(a.href);},1000);
+}
+function exportRange(){
+  var from=$("exportFrom").value||ui.date,to=$("exportTo").value||ui.date;
+  if(from>to){var t=from;from=to;to=t;}
+  return{from:from,to:to};
+}
+function renderStats(){
+  var rg=exportRange(),rows=collectRows(rg.from,rg.to),s=summarize(rows);
+  $("statsOut").innerHTML="<table><tr><th>項目</th><th>次數</th></tr>"
+    +[["作業未繳・沒帶",s.not_brought],["作業未繳・回家未完成",s.unfinished],
+      ["作業未繳・請假",s.leave],["需訂正（含待確認）",s.correction],
+      ["聯絡簿未繳・請假",s.contact.leave],["聯絡簿未繳・遲到",s.contact.late],
+      ["聯絡簿未繳・尚未到校",s.contact.not_arrived],["聯絡簿未繳・已到校但沒帶",s.contact.no_book],
+      ["聯絡簿未繳・尚未確認",s.contact.unknown],
+      ["罰寫總次數",s.penaltyTotal],["罰寫已完成次數",s.penaltyDone],["罰寫未完成次數",s.penaltyOpen]]
+      .map(function(x){return "<tr><td>"+x[0]+"</td><td>"+x[1]+"</td></tr>";}).join("")
+    +"</table><p class='muted'>期間 "+rg.from+" 至 "+rg.to+"，只含座號。</p>";
+}
+
+// ---- 小浮窗 ----
+function openFloat(){
+  var app=$("app");
+  if(window.documentPictureInPicture&&documentPictureInPicture.requestWindow){
+    documentPictureInPicture.requestWindow({width:380,height:660}).then(function(pip){
+      Array.prototype.forEach.call(document.querySelectorAll("style"),function(st){
+        pip.document.head.appendChild(st.cloneNode(true));
+      });
+      pip.document.body.classList.add("compact");
+      if(DEMO)pip.document.body.classList.add("demo");
+      pip.document.body.appendChild(app);
+      $("expandBtn").classList.remove("hidden");
+      pip.addEventListener("pagehide",function(){
+        document.body.insertBefore(app,document.body.firstChild);
+        $("expandBtn").classList.add("hidden");
+        document.body.classList.remove("expanded");
+      });
+      toast("小浮窗已開啟，可拖曳到主要網頁旁邊");
+    }).catch(function(){openFloatFallback();});
+  }else openFloatFallback();
+}
+function openFloatFallback(){
+  var url=new URL(location.href);
+  url.searchParams.set("compact","1");
+  var w=window.open(url.toString(),"homeworkFloat","width=400,height=700");
+  if(!w)toast("瀏覽器封鎖了小視窗，請允許彈出視窗後再試");
+  else toast("已開啟小視窗，請拖曳到主要網頁旁邊靠邊放");
+}
+
+// ---- 事件 ----
+function bindEvents(){
+  $("dateInput").addEventListener("change",function(){
+    if($("dateInput").value){ui.date=$("dateInput").value;ui.itemId="contact";render();}
+  });
+  $("todayBtn").addEventListener("click",function(){ui.date=localDateString();ui.itemId="contact";render();});
+  $("importBtn").addEventListener("click",importContactBook);
+  $("importCancel").addEventListener("click",function(){$("importPanel").classList.add("hidden");});
+  $("importConfirm").addEventListener("click",confirmImport);
+  $("importSelectAll").addEventListener("click",function(){
+    Array.prototype.forEach.call($("importLines").querySelectorAll('input[type="checkbox"]'),function(c){c.checked=true;});
+  });
+  $("importSelectNone").addEventListener("click",function(){
+    Array.prototype.forEach.call($("importLines").querySelectorAll('input[type="checkbox"]'),function(c){c.checked=false;});
+  });
+  $("importAddLine").addEventListener("click",function(){
+    var div=document.createElement("div");div.className="importLine";
+    div.innerHTML='<input type="checkbox" checked><input type="text" placeholder="作業名稱"><button type="button" class="danger" data-del-line>刪除</button>';
+    $("importLines").appendChild(div);bindImportLineDeletes();
+    div.querySelector('input[type="text"]').focus();
+  });
+  $("pasteParseBtn").addEventListener("click",function(){
+    var lines=parseLines($("pasteText").value);
+    if(lines.length===0){toast("請先貼上聯絡簿文字");return;}
+    showImportLines(lines,"","貼上文字解析完成，請勾選應繳作業；未勾選的行不會儲存。");
+  });
+  $("addItemBtn").addEventListener("click",function(){
+    var name=prompt("新增作業項目名稱（例如：國習第 12 課）");
+    if(!name||!name.trim())return;
+    var day=currentDay(),id=uid("hw");
+    mutate(function(){
+      day.items[id]={id:id,name:name.trim(),type:"homework",sourceDate:"",createdAt:nowISO(),checkCompletedAt:""};
+      logOp(ui.date,day.items[id],"","","新增應繳項目","手動新增");
+    });
+    ui.itemId=id;render();
+  });
+  $("renameItemBtn").addEventListener("click",function(){
+    var item=currentItem();if(item.type==="contact")return;
+    var name=prompt("項目名稱",item.name);
+    if(!name||!name.trim())return;
+    mutate(function(){item.name=name.trim();logOp(ui.date,item,"","","改項目名稱",name.trim());});
+  });
+  $("deleteItemBtn").addEventListener("click",function(){
+    var day=currentDay(),item=currentItem();if(item.type==="contact")return;
+    if(!confirm("確定刪除「"+item.name+"」與這一天的點選紀錄嗎？罰寫紀錄會一併取消。"))return;
+    mutate(function(){
+      SEATS.forEach(function(seat){
+        var pen=state.penalties[penaltyId(ui.date,item.id,seat)];
+        if(pen){pen.status="cancelled";pen.updatedAt=nowISO();}
+      });
+      delete day.items[item.id];delete day.records[item.id];
+      logOp(ui.date,item,"","","刪除項目","");
+    });
+    ui.itemId="contact";render();
+  });
+  $("checkDoneBtn").addEventListener("click",checkComplete);
+  $("undoBtn").addEventListener("click",function(){
+    var prev=undoStack.pop();if(!prev)return;
+    state=normalizeState(JSON.parse(prev));
+    saveSoon();render();toast("已復原上一步");
+  });
+  $("floatBtn").addEventListener("click",openFloat);
+  $("expandBtn").addEventListener("click",function(){
+    var doc=$("app").ownerDocument;
+    doc.body.classList.toggle("expanded");
+    $("expandBtn").textContent=doc.body.classList.contains("expanded")?"收合小浮窗":"展開完整功能";
+  });
+  $("clearDemoBtn").addEventListener("click",function(){
+    if(!confirm("確定清除這台裝置上的示範資料嗎？"))return;
+    localStorage.removeItem("homeworkDemo_"+CLASS_ID);
+    state=emptyState();undoStack=[];ui.itemId="contact";render();toast("示範資料已清除");
+  });
+  $("statsBtn").addEventListener("click",renderStats);
+  $("exportDetailBtn").addEventListener("click",function(){
+    var rg=exportRange(),rows=collectRows(rg.from,rg.to);
+    downloadCSV("作業繳交明細_"+rg.from+"_"+rg.to+".csv",
+      [["日期","座號","項目","狀態","原因","罰寫次數","罰寫狀態","備註"]].concat(
+        rows.map(function(r){return[r.date,r.seat,r.item,r.status,r.reasonText,r.penaltyCount||"",r.penaltyStatus,r.note];})));
+  });
+  $("exportSummaryBtn").addEventListener("click",function(){
+    var rg=exportRange(),s=summarize(collectRows(rg.from,rg.to));
+    downloadCSV("作業繳交彙總_"+rg.from+"_"+rg.to+".csv",[
+      ["期間起","期間迄","作業未繳_沒帶","作業未繳_回家未完成","作業未繳_請假","需訂正",
+       "聯絡簿未繳_請假","聯絡簿未繳_遲到","聯絡簿未繳_尚未到校","聯絡簿未繳_已到校但沒帶","聯絡簿未繳_尚未確認",
+       "罰寫總次數","罰寫已完成次數","罰寫未完成次數"],
+      [rg.from,rg.to,s.not_brought,s.unfinished,s.leave,s.correction,
+       s.contact.leave,s.contact.late,s.contact.not_arrived,s.contact.no_book,s.contact.unknown,
+       s.penaltyTotal,s.penaltyDone,s.penaltyOpen]]);
+  });
+}
+
+// ---- 啟動 ----
+if(DEMO)document.body.classList.add("demo");
+if(COMPACT){document.body.classList.add("compact");$("expandBtn").classList.remove("hidden");}
+$("dateInput").value=ui.date;
+$("exportFrom").value=ui.date;$("exportTo").value=ui.date;
+bindEvents();
+initData();
+render();
+</script>
+</body>
+</html>
