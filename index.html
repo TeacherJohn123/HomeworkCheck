@@ -85,9 +85,14 @@
   body.compact details.card{display:none}
   body.compact.expanded details.card{display:block}
   .chipRow{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+  .penChipWrap{position:relative;width:118px}
   .penChip{width:118px;min-height:52px;border-radius:12px;border:2px solid #f59e0b;background:#fffbeb;padding:6px 6px 7px;text-align:center}
   button.penChip:hover{background:#fef3c7}
-  .penChip.done{border-color:#cbd5e1;background:#f1f5f9;color:#64748b;cursor:default}
+  .penChip.done{border-color:#cbd5e1;background:#f1f5f9;color:#64748b;cursor:pointer}
+  button.penChip.done:hover{background:#e2e8f0}
+  /* 未完成牌右上 ✕：刪除該一次罰寫（誤點消除），夠大好點、與劃掉點擊區分開 */
+  .penDel{position:absolute;top:-8px;right:-8px;width:30px;height:30px;border-radius:50%;border:2px solid #fff;background:#dc2626;color:#fff;font-size:16px;font-weight:800;line-height:1;padding:0;z-index:2;box-shadow:0 1px 4px rgba(0,0,0,.25)}
+  .penDel:hover{background:#b91c1c}
   .penSeat{display:block;font-size:22px;font-weight:800;line-height:1.15}
   .penChip.done .penSeat s{text-decoration:line-through;text-decoration-thickness:3px}
   .penCheck{color:#16a34a;font-size:18px}
@@ -99,7 +104,8 @@
   .penCol .chipRow{margin-top:0}
   @media (max-width:560px){.penCols{grid-template-columns:1fr}}
   .chaseRow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;border-bottom:1px solid var(--line);padding:8px 0}
-  /* 作業下方三框：補寫／待補交、逾期未繳作業兩欄短框收合，展開跨兩欄全寬；
+  /* 作業下方：補寫／待補交分左右兩個框框（左未帶來・明天補交、右有帶來・要補寫），
+     不要收合；逾期未繳作業兩欄短框收合，展開跨兩欄全寬；
      罰寫號碼牌不用收合，永遠展開全寬（.boxOpen） */
   .boxGrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
   /* 聯絡簿下方維持原版全寬，不跟作業兩欄短框 */
@@ -109,9 +115,10 @@
   .boxHead{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
   .boxTitle{margin:0;font-size:16px;white-space:nowrap}
   .boxInfo{color:var(--accent);font-weight:700;font-size:14px;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  /* 補寫／待補交靜態短框：資訊列完整顯示座號與狀態，可換行不截斷 */
-  #missingInfo{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.5}
-  @media (max-width:380px){.boxGrid{grid-template-columns:1fr}.boxGrid>.card.boxOpen{grid-column:auto}}
+  /* 補寫／待補交左右兩框：資訊列完整顯示座號，可換行不截斷 */
+  #missingInfo,#missingInfoR{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.5}
+  .leaveLine{color:var(--accent);font-weight:700;font-size:14px;line-height:1.5}
+  @media (max-width:560px){.boxGrid{grid-template-columns:1fr}.boxGrid>.card.boxOpen{grid-column:auto}}
   .toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#111827;color:#fff;border-radius:10px;padding:10px 16px;opacity:0;pointer-events:none;transition:opacity .25s;max-width:92vw;text-align:center;z-index:50}
   .toast.show{opacity:1}
   @media (max-width:640px){#seatGrid{grid-template-columns:repeat(5,1fr)}.seat{min-height:58px}.seat .num{font-size:20px}}
@@ -179,12 +186,21 @@
   <section class="card fullOnly" id="missingCard">
     <div class="boxHead">
       <div style="min-width:0">
-        <h2 class="boxTitle" id="missingTitle">補寫／待補交</h2>
+        <h2 class="boxTitle" id="missingTitle">未帶來・明天補交</h2>
         <div class="boxInfo" id="missingInfo">無</div>
       </div>
       <button id="missingToggleBtn" type="button" class="hidden" aria-expanded="false" aria-controls="missingList">顯示</button>
     </div>
     <div id="missingList" class="hidden" style="margin-top:8px"></div>
+  </section>
+
+  <section class="card fullOnly" id="missingCardR">
+    <div class="boxHead">
+      <div style="min-width:0">
+        <h2 class="boxTitle" id="missingTitleR">有帶來・要補寫</h2>
+        <div class="boxInfo" id="missingInfoR">無</div>
+      </div>
+    </div>
   </section>
 
   <section class="card fullOnly boxOpen" id="penaltyCard">
@@ -195,7 +211,7 @@
       </div>
     </div>
     <div id="penaltyBody">
-      <p class="muted" style="margin:6px 0 0">列出全部罰寫（不含已取消），分左右兩區：左「未帶來・罰寫兩次（明天補交）」、右「有帶來未準時・罰寫一次」，每牌下方標日期與項目。學生完成一次罰寫就點一張牌：牌變灰、座號劃掉加✓、仍看得到座號，不消失；點錯用「復原上一步」。</p>
+      <p class="muted" style="margin:6px 0 0">列出全部罰寫（不含已取消），分左右兩區：左「未帶來・罰寫兩次（明天補交）」、右「有帶來未準時・罰寫一次」，每牌下方標日期與項目。學生完成一次罰寫就點一張牌：牌變灰、座號劃掉加✓、仍看得到座號，不消失；劃掉的牌點一下可恢復未完成。誤點產生的罰寫，點未完成牌右上紅色 ✕ 刪除該一次。</p>
       <div id="penaltyChips"></div>
     </div>
   </section>
@@ -933,7 +949,7 @@ function render(){
   if(modes.indexOf(ui.mode)<0)ui.mode="submitted";
   $("modeHint").textContent=item.type==="contact"
     ?"聯絡簿預設全班未繳交（尚未到校）。先選已繳交、未帶聯絡簿或請假，再點座號；再點一次同選項回到未繳交待確認。未繳交待確認者請按「顯示未繳交確認」展開下方表格，複製通知文字傳家長確認，家長確認後在表格點遲到／報備晚到／請假（報備晚到＝家長事先告知到校較遲原因、免遲到登記）；系統不自動傳送。29 號後面虛線格是之前未完成的作業（標作業名稱＋日期），點該格即已補交結案，不套用聯絡簿模式。"
-    :"先選要套用的狀態，再點座號；再點一次同狀態可清除（點錯復原）。未繳交罰寫 2 次、遲交補寫＋罰寫 1 次、請假不罰寫；罰寫在下方號碼牌點一下劃掉（變灰加✓、不消失），補交後罰寫保留，未補者隔天列入逾期未繳作業；之前未完成的座號在聯絡簿 29 號後面（虛線框，標作業名稱＋日期），點該格即已補交結案。";
+    :"先選要套用的狀態，再點座號；再點一次同狀態可清除（點錯復原）。未繳交罰寫 2 次、遲交補寫＋罰寫 1 次、請假不罰寫；罰寫在下方號碼牌點一下劃掉（變灰加✓、不消失，劃掉的牌點一下可恢復；誤點產生的罰寫點牌右上 ✕ 刪除一次），補交後罰寫保留，未補者隔天列入逾期未繳作業；之前未完成的座號在聯絡簿 29 號後面（虛線框，標作業名稱＋日期），點該格即已補交結案。";
   $("modeBar").innerHTML=modes.map(function(m){
     var label=item.type==="contact"?CONTACT_MODE_LABEL[m]:STATUS_LABEL[m];
     return '<button type="button" class="mode'+(ui.mode===m?" active":"")+'" data-mode="'+m+'">'+label+"</button>";
@@ -961,7 +977,7 @@ function render(){
   }).join("");
   if(item.type==="contact"){
     // 之前未完成的作業座號只接在聯絡簿 29 號後面（虛線框），下方標作業名稱＋日期；
-    // 作業項目畫面不顯示接續格（只剩 1–29 號與下方三框）。
+    // 作業項目畫面不顯示接續格（只剩 1–29 號與下方框框）。
     // 同一座號多項未完成出現多次；點格＝已補交結案，不套用聯絡簿模式。
     // 彙總與未繳交確認人數不含這些接續格。
     $("seatGrid").innerHTML+=prevUnfinishedEntries().map(function(e){
@@ -1084,9 +1100,9 @@ function setBoxHead(titleId,infoId,baseTitle,info,open){
 }
 function applyBoxLayout(isContact){
   // 聯絡簿下方維持原版全寬收合表格，不出現作業短框；
-  // 作業項目下方三框兩欄短框
+  // 作業項目下方框框兩欄排列
   $("boxGrid").classList.toggle("contactMode",isContact);
-  ["penaltyCard","chaseCard"].forEach(function(id){
+  ["missingCardR","penaltyCard","chaseCard"].forEach(function(id){
     $(id).classList.toggle("hidden",isContact);
   });
   $("missingInfo").classList.toggle("hidden",isContact);
@@ -1096,7 +1112,7 @@ function boxOpen(box,btnId,bodyId,cardId){
   // 逾期未繳作業框兩欄短框預設收合（有已補交／仍未帶／帶了未寫完按鈕），
   // 標題一行、資訊一行；展開跨兩欄全寬，再按收起回短框。
   // 罰寫號碼牌不用收合，永遠展開全寬（見 renderPenaltyChips）；
-  // 補寫／待補交不用展開，靜態短框只顯示標題＋資訊列（見 renderMissing）
+  // 補寫／待補交分左右兩個框框、不要收合（見 renderMissing）
   var key=ui.date+"|"+ui.itemId;
   var open=ui.openBoxes[box]===key;
   var btn=$(btnId);
@@ -1189,23 +1205,36 @@ function renderMissing(day,item){
     if(lb)lb.addEventListener("click",checkComplete);
     return;
   }
-  var targets=SEATS.filter(function(s){
-    return PENALTY_STATUSES.indexOf(getRecord(ui.date,item.id,s).status)>=0;
-  });
-  var shortTag={not_submitted:"未繳交",late_submit:"遲交・要補寫",leave:"請假・隔天列入逾期未繳作業"};
-  // 補寫／待補交不用展開：靜態短框，只顯示標題＋資訊列（座號與狀態），
-  // 無箭頭、無顯示按鈕（展開內容與資訊列重複且無按鈕）。
+  // 補寫／待補交分左右兩個框框、不要收合：
+  // 左「未帶來・明天補交」＝未繳交座號，請假座號另列左框下方；
+  // 右「有帶來・要補寫」＝遲交座號。空框顯示「無」。
   // missingToggleBtn 只供聯絡簿未繳交確認表使用，作業畫面隱藏。
+  var notBrought=[],broughtLate=[],leaveSeats=[];
+  SEATS.forEach(function(seat){
+    var st=getRecord(ui.date,item.id,seat).status;
+    if(st==="not_submitted")notBrought.push(seat);
+    else if(st==="late_submit")broughtLate.push(seat);
+    else if(st==="leave")leaveSeats.push(seat);
+  });
+  function seatList(arr){return arr.length?arr.map(function(x){return x+"號";}).join("、"):"無";}
   $("missingToggleBtn").classList.add("hidden");
   $("missingCard").classList.remove("boxOpen");
-  $("missingTitle").textContent="補寫／待補交";
-  var missingInfo=targets.length?targets.map(function(seat){
-        return seat+"號 "+shortTag[getRecord(ui.date,item.id,seat).status];
-      }).join("、"):"無";
-  $("missingInfo").textContent=missingInfo;
-  $("missingInfo").title=missingInfo;
-  $("missingList").innerHTML="";
-  $("missingList").classList.add("hidden");
+  $("missingTitle").textContent="未帶來・明天補交";
+  var leftInfo=seatList(notBrought);
+  $("missingInfo").textContent=leftInfo;
+  $("missingInfo").title=leftInfo;
+  $("missingTitleR").textContent="有帶來・要補寫";
+  var rightInfo=seatList(broughtLate);
+  $("missingInfoR").textContent=rightInfo;
+  $("missingInfoR").title=rightInfo;
+  if(leaveSeats.length){
+    $("missingList").innerHTML='<div class="leaveLine">請假・隔天列入逾期未繳作業：'
+      +seatList(leaveSeats)+"</div>";
+    $("missingList").classList.remove("hidden");
+  }else{
+    $("missingList").innerHTML="";
+    $("missingList").classList.add("hidden");
+  }
 }
 function bindNoteInputs(day,item){
   Array.prototype.forEach.call($("missingList").querySelectorAll("[data-note]"),function(el){
@@ -1243,7 +1272,7 @@ function penaltyKind(pen){
 function completePenaltyOne(id){
   var pen=state.penalties[id];
   if(!pen||pen.status==="cancelled")return;
-  if((Number(pen.doneCount)||0)>=(Number(pen.count)||0))return; // 已劃掉的牌不可再點，點錯用復原
+  if((Number(pen.doneCount)||0)>=(Number(pen.count)||0))return; // 全部劃掉時改點已劃掉的牌恢復
   mutate(function(){
     pen.doneCount=Math.min((Number(pen.doneCount)||0)+1,Number(pen.count)||0);
     pen.updatedAt=nowISO();
@@ -1251,6 +1280,40 @@ function completePenaltyOne(id){
     else pen.status="pending";
     logOp(pen.date,{id:pen.itemId,name:pen.itemName},pen.seat,"",
       "罰寫完成一次（"+pen.doneCount+"／"+pen.count+"）","罰寫號碼牌");
+  });
+}
+function restorePenaltyOne(id){
+  // 已劃掉（完成）的牌點一下恢復未完成（誤點劃掉可還原），恢復後可再劃掉
+  var pen=state.penalties[id];
+  if(!pen||pen.status==="cancelled")return;
+  if((Number(pen.doneCount)||0)<=0)return;
+  mutate(function(){
+    pen.doneCount=Math.max(0,(Number(pen.doneCount)||0)-1);
+    pen.status="pending";pen.completedAt="";pen.updatedAt=nowISO();
+    logOp(pen.date,{id:pen.itemId,name:pen.itemName},pen.seat,"",
+      "罰寫恢復未完成一次（已完成 "+pen.doneCount+"／"+pen.count+"）","罰寫號碼牌");
+  });
+}
+function deletePenaltyOne(id){
+  // 未完成牌右上 ✕：刪除該一次罰寫（誤點消除）。count 減 1；
+  // 剩 0 整筆取消（manual，未繳交↔遲交互改不復活）；刪到只剩已完成次數則視為完成。
+  var pen=state.penalties[id];
+  if(!pen||pen.status==="cancelled")return;
+  var count=Number(pen.count)||0,done=Number(pen.doneCount)||0;
+  if(count-done<=0)return; // 只刪未完成的一次
+  mutate(function(){
+    // 舊資料無 sourceStatus 時先依目前次數定類別，避免刪一次後左右區跳邊
+    if(!pen.sourceStatus)
+      pen.sourceStatus=penaltyKind(pen)==="notBrought"?"not_submitted":"late_submit";
+    pen.count=count-1;
+    pen.updatedAt=nowISO();
+    if(pen.count<=0){
+      pen.count=0;pen.doneCount=0;pen.status="cancelled";pen.cancelReason="manual";
+    }else if(pen.doneCount>=pen.count){
+      pen.status="done";pen.completedAt=nowISO();
+    }else pen.status="pending";
+    logOp(pen.date,{id:pen.itemId,name:pen.itemName},pen.seat,"",
+      "罰寫刪除一次（誤點消除，剩 "+Math.max(0,pen.count-pen.doneCount)+" 次未完成）","罰寫號碼牌");
   });
 }
 function renderPenaltyChips(){
@@ -1269,7 +1332,8 @@ function renderPenaltyChips(){
     pens.length?("剩"+seatsLeft.length+"次"+(seatsLeft.length?"："+seatsLeft.join("、"):"")
       +"；已完成"+doneTotal+"次"):"無",true);
   // 左右兩區：左未帶來、右有帶來未準時；區內沿用日期/項目/座號排序，
-  // 同筆罰寫的牌相鄰：已完成的在前（灰、劃掉、✓、不可點），未完成的在後（橘牌可點）
+  // 同筆罰寫的牌相鄰：已完成的在前（灰、劃掉、✓，點一下恢復未完成），
+  // 未完成的在後（橘牌點一下劃掉，右上 ✕ 刪除該一次罰寫）
   var sections={notBrought:[],broughtLate:[]};
   pens.forEach(function(pen){
     var count=Number(pen.count)||0;
@@ -1280,12 +1344,15 @@ function renderPenaltyChips(){
     var chips=sections[penaltyKind(pen)];
     for(var i=0;i<count;i++){
       if(i<done){
-        chips.push('<div class="penChip done" title="'+esc(pen.date+"「"+pen.itemName+"」罰寫已完成")+'">'
-          +'<span class="penSeat"><span class="penCheck">✓</span> <s>'+pen.seat+"</s></span>"+meta+"</div>");
+        chips.push('<button type="button" class="penChip done" data-pen-restore="'+esc(pen.id)
+          +'" title="'+esc(pen.date+"「"+pen.itemName+"」罰寫已完成，點一下恢復未完成")+'">'
+          +'<span class="penSeat"><span class="penCheck">✓</span> <s>'+pen.seat+"</s></span>"+meta+"</button>");
       }else{
-        chips.push('<button type="button" class="penChip" data-pen-chip="'+esc(pen.id)
+        chips.push('<span class="penChipWrap"><button type="button" class="penChip" data-pen-chip="'+esc(pen.id)
           +'" title="'+esc(pen.date+"「"+pen.itemName+"」罰寫，點一下劃掉一次")+'">'
-          +'<span class="penSeat">'+pen.seat+"</span>"+meta+"</button>");
+          +'<span class="penSeat">'+pen.seat+"</span>"+meta+"</button>"
+          +'<button type="button" class="penDel" data-pen-del="'+esc(pen.id)
+          +'" title="刪除這一次罰寫（誤點消除）" aria-label="刪除 '+pen.seat+' 號這一次罰寫">✕</button></span>');
       }
     }
   });
@@ -1299,6 +1366,15 @@ function renderPenaltyChips(){
     +"</div>";
   Array.prototype.forEach.call($("penaltyChips").querySelectorAll("[data-pen-chip]"),function(btn){
     btn.addEventListener("click",function(){completePenaltyOne(btn.getAttribute("data-pen-chip"));});
+  });
+  Array.prototype.forEach.call($("penaltyChips").querySelectorAll("[data-pen-restore]"),function(btn){
+    btn.addEventListener("click",function(){restorePenaltyOne(btn.getAttribute("data-pen-restore"));});
+  });
+  Array.prototype.forEach.call($("penaltyChips").querySelectorAll("[data-pen-del]"),function(btn){
+    btn.addEventListener("click",function(ev){
+      ev.stopPropagation();
+      deletePenaltyOne(btn.getAttribute("data-pen-del"));
+    });
   });
 }
 function chaseEntries(){
