@@ -917,8 +917,8 @@ function render(){
   var modes=item.type==="contact"?CONTACT_MODES:HOMEWORK_MODES;
   if(modes.indexOf(ui.mode)<0)ui.mode="submitted";
   $("modeHint").textContent=item.type==="contact"
-    ?"聯絡簿預設全班未繳交（尚未到校）。先選已繳交、未帶聯絡簿或請假，再點座號；再點一次同選項回到未繳交待確認。未繳交待確認者請按「顯示未繳交確認」展開下方表格，複製通知文字傳家長確認，家長確認後在表格點遲到／會晚到／請假；系統不自動傳送。"
-    :"先選要套用的狀態，再點座號；再點一次同狀態可清除（點錯復原）。未繳交罰寫 2 次、遲交補寫＋罰寫 1 次、請假不罰寫；罰寫在下方號碼牌點掉，補交後罰寫保留，未補者隔天催收；之前未完成的座號接在 29 號後面（虛線框，標作業名稱＋日期），點該格即已補交結案。";
+    ?"聯絡簿預設全班未繳交（尚未到校）。先選已繳交、未帶聯絡簿或請假，再點座號；再點一次同選項回到未繳交待確認。未繳交待確認者請按「顯示未繳交確認」展開下方表格，複製通知文字傳家長確認，家長確認後在表格點遲到／會晚到／請假；系統不自動傳送。29 號後面虛線格是之前未完成的作業（標作業名稱＋日期），點該格即已補交結案，不套用聯絡簿模式。"
+    :"先選要套用的狀態，再點座號；再點一次同狀態可清除（點錯復原）。未繳交罰寫 2 次、遲交補寫＋罰寫 1 次、請假不罰寫；罰寫在下方號碼牌點掉，補交後罰寫保留，未補者隔天催收；之前未完成的座號在聯絡簿 29 號後面（虛線框，標作業名稱＋日期），點該格即已補交結案。";
   $("modeBar").innerHTML=modes.map(function(m){
     var label=item.type==="contact"?CONTACT_MODE_LABEL[m]:STATUS_LABEL[m];
     return '<button type="button" class="mode'+(ui.mode===m?" active":"")+'" data-mode="'+m+'">'+label+"</button>";
@@ -944,9 +944,11 @@ function render(){
         +(extra?"<br>"+esc(extra):"")+"</span>")
       +"</button>";
   }).join("");
-  if(item.type!=="contact"){
-    // 之前未完成的作業座號接在 29 號後面（虛線框），下方標作業名稱＋日期；
-    // 同一座號多項未完成出現多次；點格＝已補交結案。彙總不含這些接續格。
+  if(item.type==="contact"){
+    // 之前未完成的作業座號只接在聯絡簿 29 號後面（虛線框），下方標作業名稱＋日期；
+    // 作業項目畫面不顯示接續格（只剩 1–29 號與下方三框）。
+    // 同一座號多項未完成出現多次；點格＝已補交結案，不套用聯絡簿模式。
+    // 彙總與未繳交確認人數不含這些接續格。
     $("seatGrid").innerHTML+=prevUnfinishedEntries().map(function(e){
       return '<button type="button" class="seat prevSeat" data-prev="'+esc(e.date)+"|"+esc(e.itemId)+"|"+e.seat
         +'" data-status="'+e.status+'" title="之前未完成：'+esc(e.itemName)+"（"+esc(e.date)
