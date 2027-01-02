@@ -93,8 +93,11 @@
   .penCheck{color:#16a34a;font-size:18px}
   .penMeta{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:11px;font-weight:600;color:#92400e;line-height:1.3;word-break:break-all}
   .penChip.done .penMeta{color:#94a3b8}
-  .penKind{display:block;font-size:11px;font-weight:700;color:#b45309;line-height:1.3}
-  .penChip.done .penKind{color:#94a3b8}
+  .penCols{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
+  .penCol{border:1px solid var(--line);border-radius:12px;padding:10px;min-width:0}
+  .penColTitle{font-weight:800;font-size:14px;margin:0 0 8px}
+  .penCol .chipRow{margin-top:0}
+  @media (max-width:560px){.penCols{grid-template-columns:1fr}}
   .chaseRow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;border-bottom:1px solid var(--line);padding:8px 0}
   /* 作業三框兩欄短框：標題一行、資訊一行；展開跨兩欄全寬 */
   .boxGrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
@@ -190,8 +193,8 @@
       <button id="penaltyToggleBtn" type="button" aria-expanded="false" aria-controls="penaltyBody">顯示</button>
     </div>
     <div id="penaltyBody" class="hidden">
-      <p class="muted" style="margin:6px 0 0">列出全部罰寫（不含已取消），每牌下方標日期、項目與類別。作業有帶來但未能準時完成（遲交）罰寫一次、一張牌；作業今日未帶來、明天補交（未繳交）罰寫兩次、同號兩張牌。學生完成一次罰寫就點一張牌：牌變灰、座號劃掉加✓、仍看得到座號，不消失；點錯用「復原上一步」。</p>
-      <div id="penaltyChips" class="chipRow"></div>
+      <p class="muted" style="margin:6px 0 0">列出全部罰寫（不含已取消），分左右兩區：左「未帶來・罰寫兩次（明天補交）」、右「有帶來未準時・罰寫一次」，每牌下方標日期與項目。學生完成一次罰寫就點一張牌：牌變灰、座號劃掉加✓、仍看得到座號，不消失；點錯用「復原上一步」。</p>
+      <div id="penaltyChips"></div>
     </div>
   </section>
 
@@ -1231,13 +1234,13 @@ function visiblePenalties(){
       return a.date.localeCompare(b.date)||String(a.itemName).localeCompare(String(b.itemName))||a.seat-b.seat;
     });
 }
-function penaltyKindLabel(pen){
-  // 類別：未繳交＝作業今日未帶來、明天補交，罰寫兩次；遲交＝有帶來但未能準時完成，罰寫一次。
+function penaltyKind(pen){
+  // 類別：未繳交＝作業今日未帶來、明天補交，罰寫兩次（左區）；遲交＝有帶來但未能準時完成，罰寫一次（右區）。
   // 逾期未繳作業罰寫的 sourceStatus 已依來源標（仍未帶=not_submitted、帶了未寫完=late_submit）；
   // 舊資料無 sourceStatus 時依 count 推（2=未帶來、1=有帶來未準時）。
-  if(pen.sourceStatus==="not_submitted")return "未帶來・罰寫兩次";
-  if(pen.sourceStatus==="late_submit")return "有帶來未準時・罰寫一次";
-  return (Number(pen.count)||0)>=2?"未帶來・罰寫兩次":"有帶來未準時・罰寫一次";
+  if(pen.sourceStatus==="not_submitted")return "notBrought";
+  if(pen.sourceStatus==="late_submit")return "broughtLate";
+  return (Number(pen.count)||0)>=2?"notBrought":"broughtLate";
 }
 function completePenaltyOne(id){
   var pen=state.penalties[id];
@@ -1265,15 +1268,16 @@ function renderPenaltyChips(){
   setBoxHead("penaltyTitle","penaltyInfo","罰寫號碼牌",
     pens.length?("剩"+seatsLeft.length+"次"+(seatsLeft.length?"："+seatsLeft.join("、"):"")
       +"；已完成"+doneTotal+"次"):"無",penaltyOpen);
-  var chips=[];
+  // 左右兩區：左未帶來、右有帶來未準時；區內沿用日期/項目/座號排序，
+  // 同筆罰寫的牌相鄰：已完成的在前（灰、劃掉、✓、不可點），未完成的在後（橘牌可點）
+  var sections={notBrought:[],broughtLate:[]};
   pens.forEach(function(pen){
     var count=Number(pen.count)||0;
     var done=Math.max(0,Math.min(Number(pen.doneCount)||0,count));
     var md=String(pen.date||"").split("-");
     var dateLabel=md.length===3?(Number(md[1])+"月"+Number(md[2])+"日"):pen.date;
-    var meta='<span class="penMeta">'+esc(dateLabel+"・"+pen.itemName)+"</span>"
-      +'<span class="penKind">'+esc(penaltyKindLabel(pen))+"</span>";
-    // 同筆罰寫的牌相鄰：已完成的在前（灰、劃掉、✓、不可點），未完成的在後（橘牌可點）
+    var meta='<span class="penMeta">'+esc(dateLabel+"・"+pen.itemName)+"</span>";
+    var chips=sections[penaltyKind(pen)];
     for(var i=0;i<count;i++){
       if(i<done){
         chips.push('<div class="penChip done" title="'+esc(pen.date+"「"+pen.itemName+"」罰寫已完成")+'">'
@@ -1285,8 +1289,14 @@ function renderPenaltyChips(){
       }
     }
   });
-  $("penaltyChips").innerHTML=chips.length?chips.join("")
-    :'<span class="muted">目前沒有罰寫。</span>';
+  function penSection(title,chips){
+    return '<div class="penCol"><h3 class="penColTitle">'+title+'</h3>'
+      +'<div class="chipRow">'+(chips.length?chips.join(""):'<span class="muted">無</span>')+"</div></div>";
+  }
+  $("penaltyChips").innerHTML='<div class="penCols">'
+    +penSection("未帶來・罰寫兩次（明天補交）",sections.notBrought)
+    +penSection("有帶來未準時・罰寫一次",sections.broughtLate)
+    +"</div>";
   Array.prototype.forEach.call($("penaltyChips").querySelectorAll("[data-pen-chip]"),function(btn){
     btn.addEventListener("click",function(){completePenaltyOne(btn.getAttribute("data-pen-chip"));});
   });
