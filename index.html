@@ -60,6 +60,10 @@
   .seat[data-status="will_late"]{background:#fde68a}
   .pickBtn.picked{outline:3px solid var(--accent);font-weight:700}
   .seat[data-status="no_book"]{background:#e5e7eb}
+  /* 之前未完成接在 29 號後面：虛線框區隔，下方標作業名稱＋日期 */
+  .seat.prevSeat{border:2px dashed var(--accent);background:#eff6ff}
+  .seat.prevSeat .num{color:var(--accent)}
+  .seat.prevSeat .prevLabel{font-size:11px;line-height:1.35;color:var(--accent);font-weight:700;text-align:center;word-break:break-all}
   .modalOverlay{position:fixed;inset:0;background:rgba(17,24,39,.55);z-index:60;display:flex;align-items:flex-start;justify-content:center;padding:16px;overflow:auto}
   .modalBox{background:#fff;border-radius:14px;max-width:720px;width:100%;padding:16px;margin-top:4vh}
   .checkRow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;border-bottom:1px solid var(--line);padding:8px 0}
@@ -84,7 +88,7 @@
   .penChip{min-width:52px;min-height:52px;border-radius:12px;border:2px solid #f59e0b;background:#fffbeb;font-size:22px;font-weight:800}
   .penChip:hover{background:#fef3c7}
   .chaseRow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;border-bottom:1px solid var(--line);padding:8px 0}
-  /* 四框兩欄短框：標題一行、資訊一行；展開跨兩欄全寬 */
+  /* 作業三框兩欄短框：標題一行、資訊一行；展開跨兩欄全寬 */
   .boxGrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
   /* 聯絡簿下方維持原版全寬，不跟作業兩欄短框 */
   .boxGrid.contactMode{grid-template-columns:1fr}
@@ -197,18 +201,6 @@
     </div>
   </section>
 
-  <section class="card" id="pendingCard">
-    <div class="boxHead">
-      <div style="min-width:0">
-        <h2 class="boxTitle" id="pendingTitle">▸ 跨日待處理</h2>
-        <div class="boxInfo" id="pendingInfo">0件</div>
-      </div>
-      <button id="pendingToggleBtn" type="button" aria-expanded="false" aria-controls="pendingBody">顯示</button>
-    </div>
-    <div id="pendingBody" class="hidden">
-      <div id="pendingList" style="margin-top:8px"></div>
-    </div>
-  </section>
   </div>
 
   <details class="card">
@@ -926,7 +918,7 @@ function render(){
   if(modes.indexOf(ui.mode)<0)ui.mode="submitted";
   $("modeHint").textContent=item.type==="contact"
     ?"聯絡簿預設全班未繳交（尚未到校）。先選已繳交、未帶聯絡簿或請假，再點座號；再點一次同選項回到未繳交待確認。未繳交待確認者請按「顯示未繳交確認」展開下方表格，複製通知文字傳家長確認，家長確認後在表格點遲到／會晚到／請假；系統不自動傳送。"
-    :"先選要套用的狀態，再點座號；再點一次同狀態可清除（點錯復原）。未繳交罰寫 2 次、遲交補寫＋罰寫 1 次、請假不罰寫；罰寫在下方號碼牌點掉，補交後罰寫保留，未補者隔天催收。";
+    :"先選要套用的狀態，再點座號；再點一次同狀態可清除（點錯復原）。未繳交罰寫 2 次、遲交補寫＋罰寫 1 次、請假不罰寫；罰寫在下方號碼牌點掉，補交後罰寫保留，未補者隔天催收；之前未完成的座號接在 29 號後面（虛線框，標作業名稱＋日期），點該格即已補交結案。";
   $("modeBar").innerHTML=modes.map(function(m){
     var label=item.type==="contact"?CONTACT_MODE_LABEL[m]:STATUS_LABEL[m];
     return '<button type="button" class="mode'+(ui.mode===m?" active":"")+'" data-mode="'+m+'">'+label+"</button>";
@@ -952,8 +944,25 @@ function render(){
         +(extra?"<br>"+esc(extra):"")+"</span>")
       +"</button>";
   }).join("");
+  if(item.type!=="contact"){
+    // 之前未完成的作業座號接在 29 號後面（虛線框），下方標作業名稱＋日期；
+    // 同一座號多項未完成出現多次；點格＝已補交結案。彙總不含這些接續格。
+    $("seatGrid").innerHTML+=prevUnfinishedEntries().map(function(e){
+      return '<button type="button" class="seat prevSeat" data-prev="'+esc(e.date)+"|"+esc(e.itemId)+"|"+e.seat
+        +'" data-status="'+e.status+'" title="之前未完成：'+esc(e.itemName)+"（"+esc(e.date)
+        +'）'+esc(STATUS_LABEL[e.status]||e.status)+'，點此格已補交結案">'
+        +'<span class="num">'+e.seat+"</span>"
+        +'<span class="prevLabel">'+esc(e.itemName)+"<br>"+esc(shortDateLabel(e.date))+"</span></button>";
+    }).join("");
+  }
   Array.prototype.forEach.call($("seatGrid").querySelectorAll("[data-seat]"),function(btn){
     btn.addEventListener("click",function(){applyStatus(Number(btn.getAttribute("data-seat")));});
+  });
+  Array.prototype.forEach.call($("seatGrid").querySelectorAll("[data-prev]"),function(btn){
+    btn.addEventListener("click",function(){
+      var parts=btn.getAttribute("data-prev").split("|");
+      completePrevUnfinished(parts[0],parts[1],Number(parts[2]));
+    });
   });
   // 狀態彙總：人數與座號名單
   var groups=item.type==="contact"
@@ -980,7 +989,6 @@ function render(){
   renderPenaltyChips();
   renderChase();
   renderChecklist();
-  renderPending();
   renderLateBatches();
   renderOpLog();
   $("undoBtn").disabled=undoStack.length===0;
@@ -1059,16 +1067,16 @@ function setBoxHead(titleId,infoId,baseTitle,info,open){
 }
 function applyBoxLayout(isContact){
   // 聯絡簿下方維持原版全寬收合表格，不出現作業短框；
-  // 作業項目下方四框兩欄短框
+  // 作業項目下方三框兩欄短框
   $("boxGrid").classList.toggle("contactMode",isContact);
-  ["penaltyCard","chaseCard","pendingCard"].forEach(function(id){
+  ["penaltyCard","chaseCard"].forEach(function(id){
     $(id).classList.toggle("hidden",isContact);
   });
   $("missingInfo").classList.toggle("hidden",isContact);
   if(isContact)$("missingCard").classList.remove("boxOpen");
 }
 function boxOpen(box,btnId,bodyId,cardId){
-  // 四框兩欄短框（補寫／待補交、罰寫號碼牌、催收提醒、跨日待處理）預設收合，
+  // 三框兩欄短框（補寫／待補交、罰寫號碼牌、催收提醒）預設收合，
   // 標題一行、資訊一行；展開跨兩欄全寬，再按收起回短框
   var key=ui.date+"|"+ui.itemId;
   var open=ui.openBoxes[box]===key;
@@ -1334,52 +1342,47 @@ function renderChase(){
     });
   });
 }
-function pendingEntries(){
+function shortDateLabel(date){
+  var p=String(date).split("-");
+  return p.length===3?Number(p[1])+"月"+Number(p[2])+"日":String(date);
+}
+function prevUnfinishedEntries(){
+  // 之前日期（小於目前檢視日）未完成的作業：未繳交、遲交未補完、請假待補、訂正未完成。
+  // 接在新一天座號格 29 號後面；今天項目本身的未完成不重複列。
   var out=[];
   Object.keys(state.days).sort().forEach(function(date){
+    if(date>=ui.date)return;
     var day=state.days[date];if(!day||!day.items)return;
     dayItems(day).forEach(function(item){
       if(item.type==="contact")return;
       SEATS.forEach(function(seat){
         var r=getRecord(date,item.id,seat);
-        var label="";
-        if(r.status==="correction")label="訂正（訂正後再給老師看）";
-        else if(r.status==="not_submitted")label="未繳交（待補交）";
-        else if(r.status==="late_submit")label="遲交（在校補完中）";
-        else if(r.status==="leave")label="請假（隔天催收）";
-        if(label)out.push({date:date,itemId:item.id,itemName:item.name,seat:seat,label:label});
+        if(["not_submitted","late_submit","leave","correction"].indexOf(r.status)>=0){
+          out.push({date:date,itemId:item.id,itemName:item.name,seat:seat,status:r.status});
+        }
       });
     });
   });
-  Object.keys(state.penalties).forEach(function(id){
-    var p=state.penalties[id];
-    if(p.status==="pending"||p.status==="awaiting"){
-      var remain=(Number(p.count)||0)-(Number(p.doneCount)||0);
-      if(remain>0)out.push({date:p.date,itemId:p.itemId,itemName:p.itemName,seat:p.seat,
-        label:"罰寫還剩 "+remain+" 次（上方號碼牌點掉）",penaltyId:id});
-    }
+  return out.sort(function(a,b){
+    return a.date.localeCompare(b.date)||String(a.itemName).localeCompare(String(b.itemName))||a.seat-b.seat;
   });
-  return out.sort(function(a,b){return a.date.localeCompare(b.date)||a.seat-b.seat;});
 }
-function renderPending(){
-  var list=pendingEntries();
-  var pendingOpen=boxOpen("pending","pendingToggleBtn","pendingBody","pendingCard");
-  setBoxHead("pendingTitle","pendingInfo","跨日待處理",list.length+"件",pendingOpen);
-  if(list.length===0){$("pendingList").innerHTML='<p class="muted">沒有待處理事項。</p>';return;}
-  $("pendingList").innerHTML="<table><tr><th>日期</th><th>座號</th><th>項目</th><th>狀態</th><th></th></tr>"
-    +list.map(function(e,idx){
-      var action=e.penaltyId
-        ?'<span class="muted">號碼牌在上方</span>'
-        :'<button type="button" data-jump="'+idx+'">前往處理</button>';
-      return "<tr><td>"+esc(e.date)+"</td><td>"+e.seat+" 號</td><td>"+esc(e.itemName)+"</td><td>"+esc(e.label)+"</td><td>"+action+"</td></tr>";
-    }).join("")+"</table>";
-  Array.prototype.forEach.call($("pendingList").querySelectorAll("[data-jump]"),function(btn){
-    btn.addEventListener("click",function(){
-      var e=list[Number(btn.getAttribute("data-jump"))];
-      ui.date=e.date;ui.itemId=e.itemId;render();
-      window.scrollTo({top:0,behavior:"smooth"});
-    });
+function completePrevUnfinished(date,itemId,seat){
+  // 點 29 號後面的接續格＝已補交結案：原項目改已繳交、格子消失，罰寫保留；點錯用復原。
+  var day=state.days[date];if(!day||!day.items[itemId])return;
+  var item=day.items[itemId];
+  var before=getRecord(date,itemId,seat);
+  if(["not_submitted","late_submit","leave","correction"].indexOf(before.status)<0)return;
+  mutate(function(){
+    if(!day.records[itemId])day.records[itemId]={};
+    var rec=Object.assign({},before);
+    rec.status="submitted";rec.reason="";rec.leaveOption="";rec.penaltyRetained=true;
+    rec.lastChaseDate=ui.date;rec.lastChaseResult="submitted";rec.updatedAt=nowISO();
+    day.records[itemId][seat]=rec;
+    logOp(date,item,seat,STATUS_LABEL[before.status]||before.status,"已繳交",
+      "之前未完成接續格點選已補交結案（"+ui.date+"）");
   });
+  toast(seat+" 號「"+item.name+"」已補交結案");
 }
 function renderLateBatches(){
   var batches=Object.keys(state.lateBatches).map(function(k){return state.lateBatches[k];})
