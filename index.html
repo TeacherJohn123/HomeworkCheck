@@ -198,13 +198,13 @@
   <section class="card fullOnly" id="chaseCard">
     <div class="boxHead">
       <div style="min-width:0">
-        <h2 class="boxTitle" id="chaseTitle">▸ 催收提醒</h2>
+        <h2 class="boxTitle" id="chaseTitle">▸ 逾期未繳作業</h2>
         <div class="boxInfo" id="chaseInfo">無</div>
       </div>
       <button id="chaseToggleBtn" type="button" aria-expanded="false" aria-controls="chaseBody">顯示</button>
     </div>
     <div id="chaseBody" class="hidden">
-      <p class="muted" style="margin:6px 0 0">隔天逐項催收：已補交就結案；仍未帶再罰寫二次；帶了未寫完罰寫一次，仍列催收。</p>
+      <p class="muted" style="margin:6px 0 0">隔天逐項處理逾期未繳作業：已補交就結案；仍未帶再罰寫二次；帶了未寫完罰寫一次，仍列逾期未繳作業。</p>
       <div id="chaseList" style="margin-top:8px"></div>
     </div>
   </section>
@@ -395,7 +395,7 @@ var REASON_LABEL={not_brought:"沒帶作業（待補交）",unfinished:"未在�
 var LEAVE_LABEL={exempt:"免罰寫",delayed:"延後補交",normal:"照常處理"};
 var CONTACT_CAT_LABEL={leave:"請假",late:"遲到",will_late:"報備晚到",not_arrived:"尚未到校"}; // 未繳交原因
 var PENALTY_STATUS_LABEL={pending:"待完成",awaiting:"待老師確認",done:"完成",cancelled:"已取消"};
-var HOMEWORK_MODES=["submitted","correction","not_submitted","late_submit","leave"]; // 作業五模式，請假不罰寫、隔天催收
+var HOMEWORK_MODES=["submitted","correction","not_submitted","late_submit","leave"]; // 作業五模式，請假不罰寫、隔天列入逾期未繳作業
 var CONTACT_MODES=["submitted","no_book","leave"]; // 聯絡簿預設未繳交，操作選項三個
 var CONTACT_MODE_LABEL={submitted:"已繳交",no_book:"未帶聯絡簿",leave:"請假"};
 var PENALTY_STATUSES=["not_submitted","late_submit","leave"];
@@ -654,7 +654,7 @@ function applyHomeworkStatus(seat,target,opts){
     rec.status=target;rec.updatedAt=nowISO();
     rec.reason=reasonForStatus(target);
     if(target==="leave"){
-      rec.leaveOption="exempt";rec.penaltyCount=""; // 請假不產生罰寫，隔天列入催收
+      rec.leaveOption="exempt";rec.penaltyCount=""; // 請假不產生罰寫，隔天列入逾期未繳作業
       if(opts.note!=null)rec.note=opts.note;
     }else if(target!=="unchecked"){
       rec.leaveOption="";
@@ -928,7 +928,7 @@ function render(){
   if(modes.indexOf(ui.mode)<0)ui.mode="submitted";
   $("modeHint").textContent=item.type==="contact"
     ?"聯絡簿預設全班未繳交（尚未到校）。先選已繳交、未帶聯絡簿或請假，再點座號；再點一次同選項回到未繳交待確認。未繳交待確認者請按「顯示未繳交確認」展開下方表格，複製通知文字傳家長確認，家長確認後在表格點遲到／報備晚到／請假（報備晚到＝家長事先告知到校較遲原因、免遲到登記）；系統不自動傳送。29 號後面虛線格是之前未完成的作業（標作業名稱＋日期），點該格即已補交結案，不套用聯絡簿模式。"
-    :"先選要套用的狀態，再點座號；再點一次同狀態可清除（點錯復原）。未繳交罰寫 2 次、遲交補寫＋罰寫 1 次、請假不罰寫；罰寫在下方號碼牌點一下劃掉（變灰加✓、不消失），補交後罰寫保留，未補者隔天催收；之前未完成的座號在聯絡簿 29 號後面（虛線框，標作業名稱＋日期），點該格即已補交結案。";
+    :"先選要套用的狀態，再點座號；再點一次同狀態可清除（點錯復原）。未繳交罰寫 2 次、遲交補寫＋罰寫 1 次、請假不罰寫；罰寫在下方號碼牌點一下劃掉（變灰加✓、不消失），補交後罰寫保留，未補者隔天列入逾期未繳作業；之前未完成的座號在聯絡簿 29 號後面（虛線框，標作業名稱＋日期），點該格即已補交結案。";
   $("modeBar").innerHTML=modes.map(function(m){
     var label=item.type==="contact"?CONTACT_MODE_LABEL[m]:STATUS_LABEL[m];
     return '<button type="button" class="mode'+(ui.mode===m?" active":"")+'" data-mode="'+m+'">'+label+"</button>";
@@ -947,7 +947,7 @@ function render(){
         +'<span class="badge">'+esc(badge)+"</span></button>";
     }
     var extra="";
-    if(r.status==="leave")extra="隔天催收";
+    if(r.status==="leave")extra="隔天列入逾期未繳作業";
     return '<button type="button" class="seat" data-seat="'+seat+'" data-status="'+r.status+'">'
       +'<span class="num">'+seat+"</span>"
       +(r.status==="unchecked"?"":'<span class="st">'+esc(STATUS_LABEL[r.status]||r.status)
@@ -1015,7 +1015,7 @@ function renderChecklist(){
     ?"「"+item.name+"」未繳交原因確認":"「"+item.name+"」未點座號確認";
   $("checklistHint").textContent=isContact
     ?"未繳交就是尚未到校，請逐一選原因：請假／遲到／報備晚到／尚未到校（通知家長）；全部選完才能標記檢查完成並產生遲到批次（報備晚到＝家長事先告知、免遲到登記，不進批次）。取消清單不會標記完成，已選的會保留。尚未到校請通知家長確認，家長確認後在下方表格點遲到／報備晚到／請假；系統不自動傳送。"
-    :"逐一選未繳交（罰寫 2 次）／遲交（補寫＋罰寫 1 次）／請假（不罰寫，隔天催收）；全部選完才能標記檢查完成。取消清單不會標記完成，已選的會保留。";
+    :"逐一選未繳交（罰寫 2 次）／遲交（補寫＋罰寫 1 次）／請假（不罰寫，隔天列入逾期未繳作業）；全部選完才能標記檢查完成。取消清單不會標記完成，已選的會保留。";
   var options=isContact
     ?[["leave","請假"],["late","遲到"],["will_late","報備晚到"],["not_arrived","尚未到校（通知家長）"]]
     :[["not_submitted","未繳交"],["late_submit","遲交"],["leave","請假"]];
@@ -1028,7 +1028,7 @@ function renderChecklist(){
         +(picked===o[0]?' class="picked"':"")+">"+o[1]+"</button>";
     });
     if(!isContact&&r.status==="leave"){
-      html+=' <span class="badge">請假不罰寫，隔天催收</span>'
+      html+=' <span class="badge">請假不罰寫，隔天列入逾期未繳作業</span>'
         +' <input type="text" data-check-note="'+seat+'" value="'+esc(r.note||"")
         +'" placeholder="備註（選填）" style="width:120px">';
     }
@@ -1088,7 +1088,7 @@ function applyBoxLayout(isContact){
   if(isContact)$("missingCard").classList.remove("boxOpen");
 }
 function boxOpen(box,btnId,bodyId,cardId){
-  // 三框兩欄短框（補寫／待補交、罰寫號碼牌、催收提醒）預設收合，
+  // 三框兩欄短框（補寫／待補交、罰寫號碼牌、逾期未繳作業）預設收合，
   // 標題一行、資訊一行；展開跨兩欄全寬，再按收起回短框
   var key=ui.date+"|"+ui.itemId;
   var open=ui.openBoxes[box]===key;
@@ -1185,7 +1185,7 @@ function renderMissing(day,item){
   var targets=SEATS.filter(function(s){
     return PENALTY_STATUSES.indexOf(getRecord(ui.date,item.id,s).status)>=0;
   });
-  var shortTag={not_submitted:"未繳交",late_submit:"遲交・要補寫",leave:"請假・隔天催收"};
+  var shortTag={not_submitted:"未繳交",late_submit:"遲交・要補寫",leave:"請假・隔天列入逾期未繳作業"};
   $("missingToggleBtn").classList.remove("hidden");
   var missingOpen=boxOpen("missing","missingToggleBtn","missingList","missingCard");
   setBoxHead("missingTitle","missingInfo","補寫／待補交",
@@ -1198,7 +1198,7 @@ function renderMissing(day,item){
   }
   var tag={not_submitted:"未繳交・待補交（罰寫見下方號碼牌）",
     late_submit:"遲交・要補寫（罰寫見下方號碼牌）",
-    leave:"請假・不罰寫，隔天催收"};
+    leave:"請假・不罰寫，隔天列入逾期未繳作業"};
   $("missingList").innerHTML='<div class="chipRow">'
     +targets.map(function(seat){
       var r=getRecord(ui.date,item.id,seat);
@@ -1233,7 +1233,7 @@ function visiblePenalties(){
 }
 function penaltyKindLabel(pen){
   // 類別：未繳交＝作業今日未帶來、明天補交，罰寫兩次；遲交＝有帶來但未能準時完成，罰寫一次。
-  // 催收罰寫的 sourceStatus 已依來源標（仍未帶=not_submitted、帶了未寫完=late_submit）；
+  // 逾期未繳作業罰寫的 sourceStatus 已依來源標（仍未帶=not_submitted、帶了未寫完=late_submit）；
   // 舊資料無 sourceStatus 時依 count 推（2=未帶來、1=有帶來未準時）。
   if(pen.sourceStatus==="not_submitted")return "未帶來・罰寫兩次";
   if(pen.sourceStatus==="late_submit")return "有帶來未準時・罰寫一次";
@@ -1292,7 +1292,7 @@ function renderPenaltyChips(){
   });
 }
 function chaseEntries(){
-  // 前日（日期小於目前檢視日）未繳交／遲交未補完／請假，逐項目+座號催收
+  // 前日（日期小於目前檢視日）未繳交／遲交未補完／請假，逐項目+座號處理逾期未繳作業
   var out=[];
   Object.keys(state.days).sort().forEach(function(date){
     if(date>=ui.date)return;
@@ -1319,7 +1319,7 @@ function chaseAction(date,itemId,seat,result){
   var item=day.items[itemId];
   var before=getRecord(date,itemId,seat);
   if(before.lastChaseDate===ui.date){
-    toast(seat+" 號「"+item.name+"」今天已催收過，點錯請用復原上一步");
+    toast(seat+" 號「"+item.name+"」今天已處理過，點錯請用復原上一步");
     return;
   }
   mutate(function(){
@@ -1346,24 +1346,24 @@ function chaseAction(date,itemId,seat,result){
     day.records[itemId][seat]=rec;
     logOp(date,item,seat,STATUS_LABEL[before.status]||before.status,
       STATUS_LABEL[rec.status]||rec.status,
-      "催收（"+ui.date+"）："+(CHASE_RESULT_LABEL[result]||result));
+      "逾期未繳作業（"+ui.date+"）："+(CHASE_RESULT_LABEL[result]||result));
   });
-  if(result==="submitted")toast(seat+" 號「"+item.name+"」已補交，催收結案");
+  if(result==="submitted")toast(seat+" 號「"+item.name+"」已補交，逾期未繳作業結案");
   else toast(seat+" 號「"+item.name+"」"+CHASE_RESULT_LABEL[result]+"，罰寫號碼牌已新增");
 }
 function renderChase(){
   var list=chaseEntries();
   var chaseOpen=boxOpen("chase","chaseToggleBtn","chaseBody","chaseCard");
-  setBoxHead("chaseTitle","chaseInfo","催收提醒",
+  setBoxHead("chaseTitle","chaseInfo","逾期未繳作業",
     list.length?list.length+"件："+list.map(function(e){return e.seat+"號";}).join("、"):"無",chaseOpen);
   if(list.length===0){
-    $("chaseList").innerHTML='<p class="muted">目前沒有要催收的座號。</p>';
+    $("chaseList").innerHTML='<p class="muted">目前沒有逾期未繳作業。</p>';
     return;
   }
   $("chaseList").innerHTML=list.map(function(e){
     var doneToday=e.lastChaseDate===ui.date;
     var btns=doneToday
-      ?'<span class="badge">今日已催收：'+esc(CHASE_RESULT_LABEL[e.lastChaseResult]||e.lastChaseResult)+"</span>"
+      ?'<span class="badge">今日已處理：'+esc(CHASE_RESULT_LABEL[e.lastChaseResult]||e.lastChaseResult)+"</span>"
       :[["submitted","已補交"],["still_not_brought","仍未帶（罰寫二次）"],["unfinished","帶了未寫完（罰寫一次）"]]
         .map(function(o){
           return '<button type="button" data-chase="'+esc(e.date)+"|"+esc(e.itemId)+"|"+e.seat+"|"+o[0]+'">'+o[1]+"</button>";
@@ -1549,7 +1549,7 @@ function collectRows(from,to){
           statusText=STATUS_LABEL[r.status]||r.status;
           if(r.status==="not_submitted")reasonText="未帶來學校（待補交）";
           else if(r.status==="late_submit")reasonText="未在家完成（在校補完）";
-          else if(r.status==="leave")reasonText="請假（不罰寫，隔天催收）";
+          else if(r.status==="leave")reasonText="請假（不罰寫，隔天列入逾期未繳作業）";
           else if(r.status==="correction")reasonText="訂正後再給老師看";
         }
         rows.push({date:date,seat:seat,item:item.name,type:item.type,
@@ -1561,7 +1561,7 @@ function collectRows(from,to){
       });
     });
   });
-  // 催收新增的罰寫記在催收當日、原項目不在當日清單，另列一列避免 CSV 漏計
+  // 逾期未繳作業新增的罰寫記在處理當日、原項目不在當日清單，另列一列避免 CSV 漏計
   var covered={};
   rows.forEach(function(r){covered[r.date+"|"+r.item+"|"+r.seat]=true;});
   Object.keys(state.penalties).forEach(function(id){
@@ -1571,8 +1571,8 @@ function collectRows(from,to){
     var done=pen.doneCount!=null?Number(pen.doneCount)||0
       :(pen.status==="done"?Number(pen.count)||0:0);
     rows.push({date:pen.date,seat:pen.seat,item:pen.itemName,type:"homework",
-      status:"催收罰寫",rawStatus:"penalty_chase",reason:pen.reason||"",contactCategory:"",
-      reasonText:pen.chaseFrom?("催收 "+pen.chaseFrom+" 作業"):"罰寫",
+      status:"逾期未繳作業罰寫",rawStatus:"penalty_chase",reason:pen.reason||"",contactCategory:"",
+      reasonText:pen.chaseFrom?("逾期未繳作業 "+pen.chaseFrom+" 作業"):"罰寫",
       note:"",penaltyCount:Number(pen.count)||0,penaltyDoneCount:done,
       penaltyStatus:done>=(Number(pen.count)||0)?"完成"
         :"待完成（已完成 "+done+"／"+pen.count+"）"});
