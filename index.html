@@ -984,7 +984,11 @@ function renderChecklist(){
 }
 function renderMissing(day,item){
   if(item.type==="contact"){
-    var missingC=SEATS.filter(function(s){return getRecord(ui.date,item.id,s).status==="missing";});
+    // 請假者不列入下方表格（彙總請假卡仍計數）；要改回用請假模式再點座號一次
+    var missingC=SEATS.filter(function(s){
+      var r=getRecord(ui.date,item.id,s);
+      return r.status==="missing"&&r.contactCategory!=="leave";
+    });
     $("missingTitle").textContent="聯絡簿未繳交確認（只記錄、不罰寫）";
     var confirmKey=ui.date+"|"+item.id;
     var confirmOpen=ui.contactConfirmOpenFor===confirmKey;
@@ -1011,8 +1015,9 @@ function renderMissing(day,item){
       htmlC='<p><span class="badge">尚未到校，請通知家長確認；家長確認後在下方表格點遲到／會晚到／請假</span> '
         +notifySeats.join("、")+" 號（複製通知文字後由老師貼到 LINE 傳送，系統不自動傳送）</p>";
     }
+    htmlC+='<p class="muted">請假者不列在此表；要改回，用上方請假模式再點該座號一次。</p>';
     if(missingC.length===0){
-      htmlC+='<p class="muted">目前沒有未繳交座號。聯絡簿預設未繳交，用上方已繳交／未帶聯絡簿／請假三個按鈕點座號即可。</p>';
+      htmlC+='<p class="muted">目前沒有待確認座號。聯絡簿預設未繳交，用上方已繳交／未帶聯絡簿／請假三個按鈕點座號即可。</p>';
     }else{
       htmlC+="<table><tr><th>座號</th><th>狀態</th><th>家長確認後點選</th><th>備註</th></tr>"
         +missingC.map(function(seat){
