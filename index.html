@@ -209,8 +209,19 @@ function selectPreviousContact(entries,targetDate){
   entries.forEach(function(e){if(e.date<targetDate&&(!best||e.date>best.date))best=e;});
   return best;
 }
+function isDateTitleLine(line){
+  var t=String(line||"").trim();
+  // 日期標題行自動略過（如【1月4日（一）聯絡事項】），不帶入勾選清單
+  if(/^【.*聯絡事項】$/.test(t))return true;
+  if(/^【/.test(t)&&/\d{1,2}\s*月\s*\d{1,2}\s*日/.test(t)&&/(聯絡事項|聯絡簿)/.test(t))return true;
+  if(/^\d{1,2}\s*月\s*\d{1,2}\s*日\s*([（(][一二三四五六日天][）)])?\s*(聯絡事項|聯絡簿)?$/.test(t))return true;
+  if(/^\d{4}\s*年\s*\d{1,2}\s*月\s*\d{1,2}\s*日\s*([（(][一二三四五六日天][）)])?$/.test(t))return true;
+  if(/^\d{4}[-/]\d{1,2}[-/]\d{1,2}\s*([（(][一二三四五六日天][）)])?$/.test(t))return true;
+  return false;
+}
 function parseLines(content){
-  return String(content||"").split(/\r?\n/).map(function(s){return s.trim();}).filter(function(s){return s.length>0;});
+  return String(content||"").split(/\r?\n/).map(function(s){return s.trim();})
+    .filter(function(s){return s.length>0&&!isDateTitleLine(s);});
 }
 function looksLikeHomework(line){
   if(/(通知|攜帶|請帶|帶回|值日|家長|簽名|提醒|明天|穿著|回條|報名|集合|活動|放假)/.test(line)
