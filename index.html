@@ -99,7 +99,8 @@
   .penCol .chipRow{margin-top:0}
   @media (max-width:560px){.penCols{grid-template-columns:1fr}}
   .chaseRow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;border-bottom:1px solid var(--line);padding:8px 0}
-  /* 作業三框兩欄短框：標題一行、資訊一行；展開跨兩欄全寬 */
+  /* 作業下方三框：補寫／待補交、逾期未繳作業兩欄短框收合，展開跨兩欄全寬；
+     罰寫號碼牌不用收合，永遠展開全寬（.boxOpen） */
   .boxGrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
   /* 聯絡簿下方維持原版全寬，不跟作業兩欄短框 */
   .boxGrid.contactMode{grid-template-columns:1fr}
@@ -108,6 +109,8 @@
   .boxHead{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
   .boxTitle{margin:0;font-size:16px;white-space:nowrap}
   .boxInfo{color:var(--accent);font-weight:700;font-size:14px;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  /* 補寫／待補交靜態短框：資訊列完整顯示座號與狀態，可換行不截斷 */
+  #missingInfo{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.5}
   @media (max-width:380px){.boxGrid{grid-template-columns:1fr}.boxGrid>.card.boxOpen{grid-column:auto}}
   .toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#111827;color:#fff;border-radius:10px;padding:10px 16px;opacity:0;pointer-events:none;transition:opacity .25s;max-width:92vw;text-align:center;z-index:50}
   .toast.show{opacity:1}
@@ -176,7 +179,7 @@
   <section class="card fullOnly" id="missingCard">
     <div class="boxHead">
       <div style="min-width:0">
-        <h2 class="boxTitle" id="missingTitle">▸ 補寫／待補交</h2>
+        <h2 class="boxTitle" id="missingTitle">補寫／待補交</h2>
         <div class="boxInfo" id="missingInfo">無</div>
       </div>
       <button id="missingToggleBtn" type="button" class="hidden" aria-expanded="false" aria-controls="missingList">顯示</button>
@@ -184,15 +187,14 @@
     <div id="missingList" class="hidden" style="margin-top:8px"></div>
   </section>
 
-  <section class="card fullOnly" id="penaltyCard">
+  <section class="card fullOnly boxOpen" id="penaltyCard">
     <div class="boxHead">
       <div style="min-width:0">
-        <h2 class="boxTitle" id="penaltyTitle">▸ 罰寫號碼牌</h2>
+        <h2 class="boxTitle" id="penaltyTitle">▾ 罰寫號碼牌</h2>
         <div class="boxInfo" id="penaltyInfo">無</div>
       </div>
-      <button id="penaltyToggleBtn" type="button" aria-expanded="false" aria-controls="penaltyBody">顯示</button>
     </div>
-    <div id="penaltyBody" class="hidden">
+    <div id="penaltyBody">
       <p class="muted" style="margin:6px 0 0">列出全部罰寫（不含已取消），分左右兩區：左「未帶來・罰寫兩次（明天補交）」、右「有帶來未準時・罰寫一次」，每牌下方標日期與項目。學生完成一次罰寫就點一張牌：牌變灰、座號劃掉加✓、仍看得到座號，不消失；點錯用「復原上一步」。</p>
       <div id="penaltyChips"></div>
     </div>
@@ -1091,8 +1093,10 @@ function applyBoxLayout(isContact){
   if(isContact)$("missingCard").classList.remove("boxOpen");
 }
 function boxOpen(box,btnId,bodyId,cardId){
-  // 三框兩欄短框（補寫／待補交、罰寫號碼牌、逾期未繳作業）預設收合，
-  // 標題一行、資訊一行；展開跨兩欄全寬，再按收起回短框
+  // 逾期未繳作業框兩欄短框預設收合（有已補交／仍未帶／帶了未寫完按鈕），
+  // 標題一行、資訊一行；展開跨兩欄全寬，再按收起回短框。
+  // 罰寫號碼牌不用收合，永遠展開全寬（見 renderPenaltyChips）；
+  // 補寫／待補交不用展開，靜態短框只顯示標題＋資訊列（見 renderMissing）
   var key=ui.date+"|"+ui.itemId;
   var open=ui.openBoxes[box]===key;
   var btn=$(btnId);
@@ -1189,25 +1193,19 @@ function renderMissing(day,item){
     return PENALTY_STATUSES.indexOf(getRecord(ui.date,item.id,s).status)>=0;
   });
   var shortTag={not_submitted:"未繳交",late_submit:"遲交・要補寫",leave:"請假・隔天列入逾期未繳作業"};
-  $("missingToggleBtn").classList.remove("hidden");
-  var missingOpen=boxOpen("missing","missingToggleBtn","missingList","missingCard");
-  setBoxHead("missingTitle","missingInfo","補寫／待補交",
-    targets.length?targets.map(function(seat){
+  // 補寫／待補交不用展開：靜態短框，只顯示標題＋資訊列（座號與狀態），
+  // 無箭頭、無顯示按鈕（展開內容與資訊列重複且無按鈕）。
+  // missingToggleBtn 只供聯絡簿未繳交確認表使用，作業畫面隱藏。
+  $("missingToggleBtn").classList.add("hidden");
+  $("missingCard").classList.remove("boxOpen");
+  $("missingTitle").textContent="補寫／待補交";
+  var missingInfo=targets.length?targets.map(function(seat){
         return seat+"號 "+shortTag[getRecord(ui.date,item.id,seat).status];
-      }).join("、"):"無",missingOpen);
-  if(targets.length===0){
-    $("missingList").innerHTML='<p class="muted">目前沒有未繳交、遲交或請假座號。</p>';
-    return;
-  }
-  var tag={not_submitted:"未繳交・待補交（罰寫見下方號碼牌）",
-    late_submit:"遲交・要補寫（罰寫見下方號碼牌）",
-    leave:"請假・不罰寫，隔天列入逾期未繳作業"};
-  $("missingList").innerHTML='<div class="chipRow">'
-    +targets.map(function(seat){
-      var r=getRecord(ui.date,item.id,seat);
-      return '<span class="badge" style="font-size:14px;padding:6px 10px">'+seat+" 號・"+tag[r.status]+"</span>";
-    }).join("")+"</div>"
-    +'<p class="muted">補完或補交後，回到上方座號格改點已繳交（需訂正改點訂正），名單即消失；罰寫號碼牌獨立點一下劃掉。</p>';
+      }).join("、"):"無";
+  $("missingInfo").textContent=missingInfo;
+  $("missingInfo").title=missingInfo;
+  $("missingList").innerHTML="";
+  $("missingList").classList.add("hidden");
 }
 function bindNoteInputs(day,item){
   Array.prototype.forEach.call($("missingList").querySelectorAll("[data-note]"),function(el){
@@ -1264,10 +1262,12 @@ function renderPenaltyChips(){
     doneTotal+=done;
     for(var i=done;i<count;i++)seatsLeft.push(pen.seat);
   });
-  var penaltyOpen=boxOpen("penalty","penaltyToggleBtn","penaltyBody","penaltyCard");
+  // 罰寫號碼牌不用收合：永遠展開、全寬，左右兩區直接可見，不需點開
+  $("penaltyBody").classList.remove("hidden");
+  $("penaltyCard").classList.add("boxOpen");
   setBoxHead("penaltyTitle","penaltyInfo","罰寫號碼牌",
     pens.length?("剩"+seatsLeft.length+"次"+(seatsLeft.length?"："+seatsLeft.join("、"):"")
-      +"；已完成"+doneTotal+"次"):"無",penaltyOpen);
+      +"；已完成"+doneTotal+"次"):"無",true);
   // 左右兩區：左未帶來、右有帶來未準時；區內沿用日期/項目/座號排序，
   // 同筆罰寫的牌相鄰：已完成的在前（灰、劃掉、✓、不可點），未完成的在後（橘牌可點）
   var sections={notBrought:[],broughtLate:[]};
