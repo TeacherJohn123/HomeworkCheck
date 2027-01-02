@@ -86,6 +86,8 @@
   .chaseRow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;border-bottom:1px solid var(--line);padding:8px 0}
   /* 四框兩欄短框：標題一行、資訊一行；展開跨兩欄全寬 */
   .boxGrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+  /* 聯絡簿下方維持原版全寬，不跟作業兩欄短框 */
+  .boxGrid.contactMode{grid-template-columns:1fr}
   .boxGrid>.card{margin:0;min-width:0}
   .boxGrid>.card.boxOpen{grid-column:1/-1}
   .boxHead{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
@@ -973,6 +975,7 @@ function render(){
     return getRecord(ui.date,item.id,s).status!=="submitted";
   }).length;
   $("unfinishedInfo").textContent=item.name+"待處理 "+pendingCount+" 位";
+  applyBoxLayout(item.type==="contact");
   renderMissing(day,item);
   renderPenaltyChips();
   renderChase();
@@ -1054,6 +1057,16 @@ function setBoxHead(titleId,infoId,baseTitle,info,open){
   el.textContent=truncInfo(info);
   el.title=String(info==null?"":info);
 }
+function applyBoxLayout(isContact){
+  // 聯絡簿下方維持原版全寬收合表格，不出現作業短框；
+  // 作業項目下方四框兩欄短框
+  $("boxGrid").classList.toggle("contactMode",isContact);
+  ["penaltyCard","chaseCard","pendingCard"].forEach(function(id){
+    $(id).classList.toggle("hidden",isContact);
+  });
+  $("missingInfo").classList.toggle("hidden",isContact);
+  if(isContact)$("missingCard").classList.remove("boxOpen");
+}
 function boxOpen(box,btnId,bodyId,cardId){
   // 四框兩欄短框（補寫／待補交、罰寫號碼牌、催收提醒、跨日待處理）預設收合，
   // 標題一行、資訊一行；展開跨兩欄全寬，再按收起回短框
@@ -1076,10 +1089,8 @@ function renderMissing(day,item){
     });
     var confirmKey=ui.date+"|"+item.id;
     var confirmOpen=ui.contactConfirmOpenFor===confirmKey;
-    setBoxHead("missingTitle","missingInfo","聯絡簿未繳交確認",
-      missingC.length?missingC.length+"人待確認："+missingC.map(function(x){return x+"號";}).join("、"):"無",
-      confirmOpen);
-    $("missingCard").classList.toggle("boxOpen",confirmOpen);
+    // 原版：全寬標題＋「顯示未繳交確認（N 人）」按鈕，無短框資訊行
+    $("missingTitle").textContent="聯絡簿未繳交確認";
     var toggleBtn=$("missingToggleBtn");
     toggleBtn.classList.remove("hidden");
     toggleBtn.textContent=confirmOpen?"收起":"顯示未繳交確認（"+missingC.length+" 人）";
