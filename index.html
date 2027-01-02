@@ -84,6 +84,14 @@
   .penChip{min-width:52px;min-height:52px;border-radius:12px;border:2px solid #f59e0b;background:#fffbeb;font-size:22px;font-weight:800}
   .penChip:hover{background:#fef3c7}
   .chaseRow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;border-bottom:1px solid var(--line);padding:8px 0}
+  /* 四框兩欄短框：標題一行、資訊一行；展開跨兩欄全寬 */
+  .boxGrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+  .boxGrid>.card{margin:0;min-width:0}
+  .boxGrid>.card.boxOpen{grid-column:1/-1}
+  .boxHead{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+  .boxTitle{margin:0;font-size:16px;white-space:nowrap}
+  .boxInfo{color:var(--accent);font-weight:700;font-size:14px;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  @media (max-width:380px){.boxGrid{grid-template-columns:1fr}.boxGrid>.card.boxOpen{grid-column:auto}}
   .toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#111827;color:#fff;border-radius:10px;padding:10px 16px;opacity:0;pointer-events:none;transition:opacity .25s;max-width:92vw;text-align:center;z-index:50}
   .toast.show{opacity:1}
   @media (max-width:640px){#seatGrid{grid-template-columns:repeat(5,1fr)}.seat{min-height:58px}.seat .num{font-size:20px}}
@@ -147,30 +155,59 @@
     <div class="summary" id="statusSummary"></div>
   </section>
 
+  <div class="boxGrid" id="boxGrid">
   <section class="card fullOnly" id="missingCard">
-    <div class="row" style="justify-content:space-between">
-      <h2 style="margin:0;font-size:16px" id="missingTitle">未繳交／遲交／請假處理</h2>
-      <button id="missingToggleBtn" type="button" class="hidden" aria-expanded="false" aria-controls="missingList">顯示未繳交確認</button>
+    <div class="boxHead">
+      <div style="min-width:0">
+        <h2 class="boxTitle" id="missingTitle">▸ 補寫／待補交</h2>
+        <div class="boxInfo" id="missingInfo">無</div>
+      </div>
+      <button id="missingToggleBtn" type="button" class="hidden" aria-expanded="false" aria-controls="missingList">顯示</button>
     </div>
-    <div id="missingList" style="margin-top:8px"></div>
+    <div id="missingList" class="hidden" style="margin-top:8px"></div>
   </section>
 
   <section class="card fullOnly" id="penaltyCard">
-    <h2 style="margin:0;font-size:16px">罰寫號碼牌（點號碼＝完成一次）</h2>
-    <p class="muted" style="margin:6px 0 0">出現一次號碼代表一次罰寫：未繳交同一座號出現兩次、遲交一次。完成一次就點掉一個號碼牌；點錯用「復原上一步」。</p>
-    <div id="penaltyChips" class="chipRow"></div>
+    <div class="boxHead">
+      <div style="min-width:0">
+        <h2 class="boxTitle" id="penaltyTitle">▸ 罰寫號碼牌</h2>
+        <div class="boxInfo" id="penaltyInfo">無</div>
+      </div>
+      <button id="penaltyToggleBtn" type="button" aria-expanded="false" aria-controls="penaltyBody">顯示</button>
+    </div>
+    <div id="penaltyBody" class="hidden">
+      <p class="muted" style="margin:6px 0 0">出現一次號碼代表一次罰寫：未繳交同一座號出現兩次、遲交一次。完成一次就點掉一個號碼牌；點錯用「復原上一步」。</p>
+      <div id="penaltyChips" class="chipRow"></div>
+    </div>
   </section>
 
   <section class="card fullOnly" id="chaseCard">
-    <h2 style="margin:0;font-size:16px">催收提醒（前日未補交／未補完／請假）</h2>
-    <p class="muted" style="margin:6px 0 0">隔天逐項催收：已補交就結案；仍未帶再罰寫二次；帶了未寫完罰寫一次，仍列催收。</p>
-    <div id="chaseList" style="margin-top:8px"></div>
+    <div class="boxHead">
+      <div style="min-width:0">
+        <h2 class="boxTitle" id="chaseTitle">▸ 催收提醒</h2>
+        <div class="boxInfo" id="chaseInfo">無</div>
+      </div>
+      <button id="chaseToggleBtn" type="button" aria-expanded="false" aria-controls="chaseBody">顯示</button>
+    </div>
+    <div id="chaseBody" class="hidden">
+      <p class="muted" style="margin:6px 0 0">隔天逐項催收：已補交就結案；仍未帶再罰寫二次；帶了未寫完罰寫一次，仍列催收。</p>
+      <div id="chaseList" style="margin-top:8px"></div>
+    </div>
   </section>
 
-  <details class="card" id="pendingDetails" open>
-    <summary>跨日待處理清單 <span class="badge" id="pendingCount"></span></summary>
-    <div id="pendingList" style="margin-top:8px"></div>
-  </details>
+  <section class="card" id="pendingCard">
+    <div class="boxHead">
+      <div style="min-width:0">
+        <h2 class="boxTitle" id="pendingTitle">▸ 跨日待處理</h2>
+        <div class="boxInfo" id="pendingInfo">0件</div>
+      </div>
+      <button id="pendingToggleBtn" type="button" aria-expanded="false" aria-controls="pendingBody">顯示</button>
+    </div>
+    <div id="pendingBody" class="hidden">
+      <div id="pendingList" style="margin-top:8px"></div>
+    </div>
+  </section>
+  </div>
 
   <details class="card">
     <summary>統計與 CSV 匯出</summary>
@@ -366,7 +403,7 @@ var CLIENT_ID="c"+Math.random().toString(36).slice(2,10);
 function emptyState(){return{version:2,meta:{clientId:CLIENT_ID,savedAt:""},days:{},penalties:{},lateBatches:{},opLog:{}};}
 var state=emptyState();
 var ui={date:localDateString(),itemId:"contact",mode:"submitted",importSourceDate:"",
-  checklist:null,contactConfirmOpenFor:""}; // 聯絡簿未繳交確認表格預設收合；只記目前展開的日期|項目，切換日期/項目或重新整理即回預設收合
+  checklist:null,contactConfirmOpenFor:"",openBoxes:{}}; // 收合框預設收合；只記目前展開的日期|項目，切換日期/項目或重新整理即回預設收合
 var undoStack=[];
 var dbRef=null,saveTimer=null,lastSavedJSON="";
 var savePending=false,saveGeneration=0,lastLocalEditAt=0; // 本地修改未存完前，舊快照不得覆蓋
@@ -1006,6 +1043,30 @@ function renderChecklist(){
   $("checklistConfirmBtn").disabled=remain>0;
   modal.classList.remove("hidden");
 }
+function truncInfo(str){
+  // 資訊一行太長截斷加…，展開看全部
+  str=String(str==null?"":str);
+  return str.length>22?str.slice(0,22)+"…":str;
+}
+function setBoxHead(titleId,infoId,baseTitle,info,open){
+  $(titleId).textContent=(open?"▾ ":"▸ ")+baseTitle;
+  var el=$(infoId);
+  el.textContent=truncInfo(info);
+  el.title=String(info==null?"":info);
+}
+function boxOpen(box,btnId,bodyId,cardId){
+  // 四框兩欄短框（補寫／待補交、罰寫號碼牌、催收提醒、跨日待處理）預設收合，
+  // 標題一行、資訊一行；展開跨兩欄全寬，再按收起回短框
+  var key=ui.date+"|"+ui.itemId;
+  var open=ui.openBoxes[box]===key;
+  var btn=$(btnId);
+  btn.textContent=open?"收起":"顯示";
+  btn.setAttribute("aria-expanded",open?"true":"false");
+  btn.onclick=function(){ui.openBoxes[box]=open?"":key;render();};
+  $(bodyId).classList.toggle("hidden",!open);
+  if(cardId)$(cardId).classList.toggle("boxOpen",open);
+  return open;
+}
 function renderMissing(day,item){
   if(item.type==="contact"){
     // 請假者不列入下方表格（彙總請假卡仍計數）；要改回用請假模式再點座號一次
@@ -1013,9 +1074,12 @@ function renderMissing(day,item){
       var r=getRecord(ui.date,item.id,s);
       return r.status==="missing"&&r.contactCategory!=="leave";
     });
-    $("missingTitle").textContent="聯絡簿未繳交確認（只記錄、不罰寫）";
     var confirmKey=ui.date+"|"+item.id;
     var confirmOpen=ui.contactConfirmOpenFor===confirmKey;
+    setBoxHead("missingTitle","missingInfo","聯絡簿未繳交確認",
+      missingC.length?missingC.length+"人待確認："+missingC.map(function(x){return x+"號";}).join("、"):"無",
+      confirmOpen);
+    $("missingCard").classList.toggle("boxOpen",confirmOpen);
     var toggleBtn=$("missingToggleBtn");
     toggleBtn.classList.remove("hidden");
     toggleBtn.textContent=confirmOpen?"收起":"顯示未繳交確認（"+missingC.length+" 人）";
@@ -1087,12 +1151,16 @@ function renderMissing(day,item){
     if(lb)lb.addEventListener("click",checkComplete);
     return;
   }
-  $("missingToggleBtn").classList.add("hidden");
-  $("missingList").classList.remove("hidden");
   var targets=SEATS.filter(function(s){
     return PENALTY_STATUSES.indexOf(getRecord(ui.date,item.id,s).status)>=0;
   });
-  $("missingTitle").textContent="「"+item.name+"」補寫／待補交名單";
+  var shortTag={not_submitted:"未繳交",late_submit:"遲交・要補寫",leave:"請假・隔天催收"};
+  $("missingToggleBtn").classList.remove("hidden");
+  var missingOpen=boxOpen("missing","missingToggleBtn","missingList","missingCard");
+  setBoxHead("missingTitle","missingInfo","補寫／待補交",
+    targets.length?targets.map(function(seat){
+        return seat+"號 "+shortTag[getRecord(ui.date,item.id,seat).status];
+      }).join("、"):"無",missingOpen);
   if(targets.length===0){
     $("missingList").innerHTML='<p class="muted">目前沒有未繳交、遲交或請假座號。</p>';
     return;
@@ -1144,6 +1212,14 @@ function completePenaltyOne(id){
 }
 function renderPenaltyChips(){
   var pens=openPenalties();
+  var seatsLeft=[];
+  pens.forEach(function(pen){
+    var remain=(Number(pen.count)||0)-(Number(pen.doneCount)||0);
+    for(var i=0;i<remain;i++)seatsLeft.push(pen.seat);
+  });
+  var penaltyOpen=boxOpen("penalty","penaltyToggleBtn","penaltyBody","penaltyCard");
+  setBoxHead("penaltyTitle","penaltyInfo","罰寫號碼牌",
+    seatsLeft.length?"剩"+seatsLeft.length+"次："+seatsLeft.join("、"):"無",penaltyOpen);
   var chips=[];
   pens.forEach(function(pen){
     var remain=(Number(pen.count)||0)-(Number(pen.doneCount)||0);
@@ -1220,6 +1296,9 @@ function chaseAction(date,itemId,seat,result){
 }
 function renderChase(){
   var list=chaseEntries();
+  var chaseOpen=boxOpen("chase","chaseToggleBtn","chaseBody","chaseCard");
+  setBoxHead("chaseTitle","chaseInfo","催收提醒",
+    list.length?list.length+"件："+list.map(function(e){return e.seat+"號";}).join("、"):"無",chaseOpen);
   if(list.length===0){
     $("chaseList").innerHTML='<p class="muted">目前沒有要催收的座號。</p>';
     return;
@@ -1273,7 +1352,8 @@ function pendingEntries(){
 }
 function renderPending(){
   var list=pendingEntries();
-  $("pendingCount").textContent=list.length+" 件";
+  var pendingOpen=boxOpen("pending","pendingToggleBtn","pendingBody","pendingCard");
+  setBoxHead("pendingTitle","pendingInfo","跨日待處理",list.length+"件",pendingOpen);
   if(list.length===0){$("pendingList").innerHTML='<p class="muted">沒有待處理事項。</p>';return;}
   $("pendingList").innerHTML="<table><tr><th>日期</th><th>座號</th><th>項目</th><th>狀態</th><th></th></tr>"
     +list.map(function(e,idx){
