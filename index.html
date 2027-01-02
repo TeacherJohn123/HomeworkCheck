@@ -144,8 +144,11 @@
   </section>
 
   <section class="card fullOnly" id="missingCard">
-    <h2 style="margin:0 0 8px;font-size:16px" id="missingTitle">未繳交／遲交／請假處理</h2>
-    <div id="missingList"></div>
+    <div class="row" style="justify-content:space-between">
+      <h2 style="margin:0;font-size:16px" id="missingTitle">未繳交／遲交／請假處理</h2>
+      <button id="missingToggleBtn" type="button" class="hidden" aria-expanded="false" aria-controls="missingList">顯示未繳交確認</button>
+    </div>
+    <div id="missingList" style="margin-top:8px"></div>
   </section>
 
   <details class="card" id="pendingDetails" open>
@@ -336,7 +339,7 @@ var CLIENT_ID="c"+Math.random().toString(36).slice(2,10);
 function emptyState(){return{version:2,meta:{clientId:CLIENT_ID,savedAt:""},days:{},penalties:{},lateBatches:{},opLog:{}};}
 var state=emptyState();
 var ui={date:localDateString(),itemId:"contact",mode:"submitted",importSourceDate:"",
-  checklist:null}; // {date,itemId,seats:[...]} 檢查完成未點清單開啟中
+  checklist:null,contactConfirmOpenFor:""}; // 聯絡簿未繳交確認表格預設收合；只記目前展開的日期|項目，切換日期/項目或重新整理即回預設收合
 var undoStack=[];
 var dbRef=null,saveTimer=null,lastSavedJSON="";
 var savePending=false,saveGeneration=0,lastLocalEditAt=0; // 本地修改未存完前，舊快照不得覆蓋
@@ -850,7 +853,7 @@ function render(){
   var modes=item.type==="contact"?CONTACT_MODES:HOMEWORK_MODES;
   if(modes.indexOf(ui.mode)<0)ui.mode="submitted";
   $("modeHint").textContent=item.type==="contact"
-    ?"聯絡簿預設全班未繳交（尚未到校）。先選已繳交、未帶聯絡簿或請假，再點座號；再點一次同選項回到未繳交待確認。未繳交待確認者請在下方表格複製通知文字傳家長確認，家長確認後在下方表格點遲到／會晚到／請假；系統不自動傳送。"
+    ?"聯絡簿預設全班未繳交（尚未到校）。先選已繳交、未帶聯絡簿或請假，再點座號；再點一次同選項回到未繳交待確認。未繳交待確認者請按「顯示未繳交確認」展開下方表格，複製通知文字傳家長確認，家長確認後在表格點遲到／會晚到／請假；系統不自動傳送。"
     :"先選要套用的狀態，再點座號；再點一次同狀態可清除（點錯復原）。未繳交罰寫圈詞 2 次、遲交 1 次，補交後罰寫保留。";
   $("modeBar").innerHTML=modes.map(function(m){
     var label=item.type==="contact"?CONTACT_MODE_LABEL[m]:STATUS_LABEL[m];
@@ -983,6 +986,22 @@ function renderMissing(day,item){
   if(item.type==="contact"){
     var missingC=SEATS.filter(function(s){return getRecord(ui.date,item.id,s).status==="missing";});
     $("missingTitle").textContent="聯絡簿未繳交確認（只記錄、不罰寫）";
+    var confirmKey=ui.date+"|"+item.id;
+    var confirmOpen=ui.contactConfirmOpenFor===confirmKey;
+    var toggleBtn=$("missingToggleBtn");
+    toggleBtn.classList.remove("hidden");
+    toggleBtn.textContent=confirmOpen?"收起":"顯示未繳交確認（"+missingC.length+" 人）";
+    toggleBtn.setAttribute("aria-expanded",confirmOpen?"true":"false");
+    toggleBtn.onclick=function(){
+      ui.contactConfirmOpenFor=confirmOpen?"":confirmKey;
+      render();
+    };
+    if(!confirmOpen){
+      $("missingList").innerHTML="";
+      $("missingList").classList.add("hidden");
+      return;
+    }
+    $("missingList").classList.remove("hidden");
     var htmlC="";
     var notifySeats=missingC.filter(function(seat){
       var r=getRecord(ui.date,item.id,seat);
@@ -1039,6 +1058,8 @@ function renderMissing(day,item){
     if(lb)lb.addEventListener("click",checkComplete);
     return;
   }
+  $("missingToggleBtn").classList.add("hidden");
+  $("missingList").classList.remove("hidden");
   var targets=SEATS.filter(function(s){
     return PENALTY_STATUSES.indexOf(getRecord(ui.date,item.id,s).status)>=0;
   });
